@@ -1,0 +1,145 @@
+{
+ "_note": "Inputs for a0_a1.py. 1K input / 1K output tokens, one request, decode only, mean per token. Host times were measured on 12 cores of an EPYC 9354. overhead_us is the measured command time minus the flash read time.",
+ "Qwen3-30B": {
+  "attention_layers": 48,
+  "expert_calls_per_token": 384,
+  "host_slice_of_each_expert": "96/768",
+  "flash": {
+   "qkv_groups": {
+    "1": [
+     {
+      "pages": 680,
+      "overhead_us": 22.5665
+     }
+    ],
+    "2": [
+     {
+      "pages": 340,
+      "overhead_us": 26.7535
+     },
+     {
+      "pages": 340,
+      "overhead_us": 26.7535
+     }
+    ],
+    "4": [
+     {
+      "pages": 170,
+      "overhead_us": 22.599
+     },
+     {
+      "pages": 170,
+      "overhead_us": 22.599
+     },
+     {
+      "pages": 170,
+      "overhead_us": 22.599
+     },
+     {
+      "pages": 170,
+      "overhead_us": 22.599
+     }
+    ]
+   },
+   "w_o": {
+    "pages": 544,
+    "overhead_us": 36.2075
+   },
+   "expert_pages": [
+    179,
+    90
+   ],
+   "expert_overhead_us": 35.203
+  },
+  "A0": {
+   "expert_hit_rate": 0.264268,
+   "host_attention_ms_by_groups": {
+    "1": 5.51812,
+    "2": 5.63343,
+    "4": 5.86034
+   },
+   "host_resident_experts_ms": 3.05452,
+   "host_other_ms": 8.60247,
+   "alignment_ms": 0.1635
+  },
+  "A1": {
+   "expert_hit_rate": 0.196214,
+   "host_qkv_ms": 5.40286,
+   "host_attention_ms": 5.51812,
+   "host_w_o_ms": 4.21086,
+   "host_resident_experts_ms": 2.26792,
+   "host_other_ms": 8.60247
+  }
+ },
+ "DeepSeek-V2-Lite": {
+  "attention_layers": 27,
+  "expert_calls_per_token": 156,
+  "host_slice_of_each_expert": "544/1408",
+  "flash": {
+   "qkv_groups": {
+    "1": [
+     {
+      "pages": 485,
+      "overhead_us": 20.938
+     }
+    ],
+    "2": [
+     {
+      "pages": 281,
+      "overhead_us": 20.098
+     },
+     {
+      "pages": 204,
+      "overhead_us": 18.614
+     }
+    ],
+    "4": [
+     {
+      "pages": 179,
+      "overhead_us": 22.6585
+     },
+     {
+      "pages": 102,
+      "overhead_us": 16.199
+     },
+     {
+      "pages": 102,
+      "overhead_us": 16.199
+     },
+     {
+      "pages": 102,
+      "overhead_us": 16.199
+     }
+    ]
+   },
+   "w_o": {
+    "pages": 272,
+    "overhead_us": 20.3285
+   },
+   "expert_pages": [
+    230,
+    115
+   ],
+   "expert_overhead_us": 36.36
+  },
+  "A0": {
+   "expert_hit_rate": 0.203029,
+   "host_attention_ms_by_groups": {
+    "1": 3.22089,
+    "2": 3.27924,
+    "4": 3.39933
+   },
+   "host_resident_experts_ms": 1.43793,
+   "host_other_ms": 11.41395,
+   "alignment_ms": 0.0
+  },
+  "A1": {
+   "expert_hit_rate": 0.145387,
+   "host_qkv_ms": 2.11357,
+   "host_attention_ms": 3.22089,
+   "host_w_o_ms": 1.14725,
+   "host_resident_experts_ms": 1.02969,
+   "host_other_ms": 11.41395
+  }
+ }
+}
