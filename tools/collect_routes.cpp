@@ -12,6 +12,9 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#ifdef SAMPLE_ATTENTION
+#include "attention/groups.hpp"
+#endif
 
 constexpr int input = 1024, batch_size = 256;
 
@@ -20,6 +23,12 @@ struct Capture {
     std::vector<std::vector<uint8_t>> rows;
 
     static bool callback(ggml_tensor * t, bool ask, void * data) {
+#ifdef SAMPLE_ATTENTION
+        if (t->op == GGML_OP_FLASH_ATTN_EXT && t->ne[2] == 1) {
+            auto * c = static_cast<Capture *>(data);
+            return sampled::observe(t, ask, c->layers + c->dense);
+        }
+#endif
         const std::string prefix = "ffn_moe_topk-";
         const std::string name = t->name;
         if (name.compare(0, prefix.size(), prefix) != 0) return false;

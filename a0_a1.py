@@ -5,11 +5,11 @@ from math import ceil
 from statistics import mean
 
 from aif_timing import (AIF, AIF_MINUS, AIF_MINUS_ECC, CHANNELS, CHANNEL_GBS, HANDOFF_US,
-                        PAGE, PCIE_GBS, Flash, ceil_div, command_us, grouped_attention_us)
+                        PAGE, PCIE_GBS, Flash, ceil_div, command_us, grouped_attention_schedule)
+from host_attention import GROUPS, by_length, measurements
 from routing import DRAM, HERE, MIB, layer_rows, models, place, q8, requests
 
 COMMAND_US = 15.0
-GROUPS = (1, 2, 4)
 
 
 @dataclass(frozen=True)
@@ -53,23 +53,42 @@ def qkv_rows(m, groups):
     return [(m.q_rows + m.kv_rows) // groups] * groups
 
 
-def attention(m, s, length, arm, groups=1):
-    """Whole-model QKV + attention, and W_O separately, at each actual KV length."""
-    l, h = m.layers, m.hidden
-    # A single current KV write and one scan. Under MLA, reuse the latent across groups.
-    kv = 2 * m.kv_rows
-    wo = q8(h * m.wo_cols)
-    qkv = q8(h * (m.q_rows + m.kv_rows))
-    commands = [s.command(h, rows) for rows in qkv_rows(m, groups)] if arm == "A0" else []
-    projections = []
-    for pos in length:
-        host_attention = s.host(kv * (pos + 1) + m.mla_b)
-        if arm == "A0":
-            t = grouped_attention_us(commands, host_attention, s.handoff_us)
-        else:
-            t = s.host(qkv) + host_attention
-        projections.append(l * t)
-    return projections, l * (s.command(m.wo_cols, h) if arm == "A0" else s.host(wo))
+@dataclass(frozen=True)
+class Projection:
+    wall: list       # QKV through attention, per decode step
+    wo: float
+    qkv: float       # mean service times and overlaps per step
+    handoff: float
+    attention: float
+    qkv_handoff_overlap: float
+    qkv_attention_overlap: float
+
+
+def attention(m, s, steps, arm, groups=1):
+    """Replay each layer at its observed KV length. W_O follows completion of all groups."""
+    if arm not in ("A0", "A1") or groups not in GROUPS or (arm == "A1" and groups != 1):
+        raise ValueError("unsupported arm or head grouping")
+    h = m.hidden
+    host = [sum(t.layers_us[groups]) for t in steps]
+    if arm == "A1":
+        qkv = m.layers * s.host(q8(h * (m.q_rows + m.kv_rows)))
+        wo = m.layers * s.host(q8(h * m.wo_cols))
+        return Projection([qkv + t for t in host], wo, qkv, 0, mean(host), 0, 0)
+
+    commands = [s.command(h, rows) for rows in qkv_rows(m, groups)]
+    wo = m.layers * s.command(m.wo_cols, h)
+    wall = []
+    wait = compute = 0.0
+    for step in steps:
+        total = 0.0
+        for us in step.layers_us[groups]:
+            duration, w, c = grouped_attention_schedule(commands, us, s.handoff_us)
+            total += duration
+            wait += w
+            compute += c
+        wall.append(total)
+    return Projection(wall, wo, m.layers * sum(commands), m.layers * groups * s.handoff_us,
+                      mean(host), wait / len(steps), compute / len(steps))
 
 
 def host_ffn(m, s, width):
@@ -110,7 +129,9 @@ def fixed(m, s):
     router = m.router + 4 * (h + 2 * m.experts + 4 * k)
     merge = 4 * h * (k + int(bool(m.shared_width)) + 1)
     # One embedding row, vocabulary projection and logits, norm weights, two residual adds/layer.
-    other = q8(h) + q8(h * m.vocab) + 4 * m.vocab + m.norms + 2 * m.layers * 3 * h * 4
+    # Q/K or latent norm is already in the CPU trace. It still occupies DRAM in m.common.
+    norms = m.norms - m.layers * m.extra_norm_elements * 4
+    other = q8(h) + q8(h * m.vocab) + 4 * m.vocab + norms + 2 * m.layers * 3 * h * 4
     return dict(router_merge=m.routed * s.host(router + merge),
                 dense=m.dense_layers * host_ffn(m, s, m.dense_width), other=s.host(other))
 
@@ -128,27 +149,31 @@ def startup(m, s, request, placement):
                 prefill_io_s=io / 1e6, ttft_s=(request.cpu_us + io) / 1e6)
 
 
-def replay(m, s, req, p, hits, groups, attn, wo):
+def replay(m, s, req, p, hits, groups, proj):
     times = [moe_layer(m, s, n) for n in range(m.top_k + 1)]
     parts = fixed(m, s)
-    base = sum(parts.values()) + wo
+    base = sum(parts.values()) + proj.wo
     # hits[t][l] comes from that exact token and layer. Never take max over the whole token.
     moe = [sum(times[n].wall for n in step) for step in hits]
-    total = [base + a + b for a, b in zip(attn, moe)]
+    if len(proj.wall) != len(moe):
+        raise ValueError("attention and routing step counts differ")
+    total = [base + a + b for a, b in zip(proj.wall, moe)]
     histogram = [0] * len(times)
     for step in hits:
         for n in step:
             histogram[n] += 1
     steps = len(hits)
     calls = sum(n * count for n, count in enumerate(histogram))
-    parts.update(qkv_attention=mean(attn), wo=wo, moe=mean(moe))
+    parts.update(qkv_attention=mean(proj.wall), wo=proj.wo, moe=mean(moe))
+    services = {key + "_ms": getattr(proj, key) / 1e3 for key in
+                ("qkv", "handoff", "attention", "qkv_handoff_overlap", "qkv_attention_overlap")}
     diag = {f"{key}_ms": sum(n * getattr(t, key) for t, n in zip(times, histogram)) / steps / 1e3
             for key in ("hot_shared", "cold_commands", "activation", "overlap")}
     start = startup(m, s, req, p)
     return dict(model=m.name, scenario=s.name, prompt=req.name, arm=p.arm, groups=groups,
                 hot_per_layer=p.hot, hit_pct=100 * calls / (steps * m.top_k * m.routed),
                 tpot_ms=mean(total) / 1e3, p95_ms=sorted(total)[ceil(.95 * steps) - 1] / 1e3,
-                **{k + "_ms": v / 1e3 for k, v in parts.items()}, **diag, **start,
+                **{k + "_ms": v / 1e3 for k, v in parts.items()}, **services, **diag, **start,
                 decode_s=sum(total) / 1e6,
                 e2e_s=start["ttft_s"] + start["topup_ms"] / 1e3 + sum(total) / 1e6)
 
@@ -166,14 +191,15 @@ def summarize(m, s, rows, group_costs):
     for records in (a0, a1):
         arm = records[0]["arm"]
         for field in ("hot_per_layer", "hit_pct", "qkv_attention_ms", "wo_ms", "moe_ms",
-                      "router_merge_ms", "dense_ms", "other_ms", "overlap_ms", "topup_ms", "ttft_s", "decode_s"):
+                      "router_merge_ms", "dense_ms", "other_ms", "overlap_ms", "topup_ms", "ttft_s", "decode_s",
+                      "qkv_ms", "handoff_ms", "attention_ms", "qkv_handoff_overlap_ms", "qkv_attention_overlap_ms"):
             summary[f"{arm}_{field}"] = mean(r[field] for r in records)
     return summary
 
 
 def reports(detail_scenarios=(MAIN,)):
     """Select which scenarios retain per-request diagnostics in addition to the summary."""
-    out = {"a0_a1": [], "requests": [], "memory": [], "layers": []}
+    out = {"a0_a1": [], "requests": [], "memory": [], "layers": [], "host_attention": []}
     for m in models():
         reqs = list(requests(m))
         # All prompts use the same input and output limits. No routing data enters the budget.
@@ -181,7 +207,8 @@ def reports(detail_scenarios=(MAIN,)):
         if len(lengths) != 1:
             raise ValueError("report each length combination separately")
         n_in, n_out = lengths.pop()
-        positions = range(n_in + 1, n_in + n_out)
+        profiles = measurements(m, reqs)
+        out["host_attention"].extend(by_length(m, profiles))
         placements = [place(m, arm, n_in, n_out) for arm in ("A0", "A1")]
         counts = {}
         for p in placements:
@@ -196,17 +223,25 @@ def reports(detail_scenarios=(MAIN,)):
                 counts[r.name, p.arm] = hits
                 out["layers"].extend(layer_rows(m, r, p, hits))
 
+        # A0's projection schedule depends only on the Flash model and handoff.
+        # Choose one fixed grouping across all requests, independently of expert hits.
+        cache = {}
         for s in SCENARIOS:
-            # Select a single fixed grouping by the projection model, before inspecting hits.
-            options = {g: attention(m, s, positions, "A0", g) for g in GROUPS}
-            costs = {g: mean(a) + wo for g, (a, wo) in options.items()}
-            best = min(costs, key=costs.get)
-            a1 = attention(m, s, positions, "A1")
+            key = s.flash, s.handoff_us
+            if key not in cache:
+                options = {g: {r.name: attention(m, s, profiles[r.name], "A0", g) for r in reqs}
+                           for g in GROUPS}
+                costs = {g: mean(mean(t.wall) + t.wo for t in per_prompt.values())
+                         for g, per_prompt in options.items()}
+                best = min(costs, key=costs.get)
+                cache[key] = best, options[best], costs
+            best, selected, costs = cache[key]
             rows = []
             for r in reqs:
+                a1 = attention(m, s, profiles[r.name], "A1")
                 for p in placements:
-                    groups, times = (best, options[best]) if p.arm == "A0" else (0, a1)
-                    rows.append(replay(m, s, r, p, counts[r.name, p.arm], groups, *times))
+                    groups, proj = (best, selected[r.name]) if p.arm == "A0" else (0, a1)
+                    rows.append(replay(m, s, r, p, counts[r.name, p.arm], groups, proj))
             out["a0_a1"].append(summarize(m, s, rows, costs))
             if s in detail_scenarios:
                 out["requests"].extend(rows)
@@ -227,5 +262,5 @@ if __name__ == "__main__":
     results = reports()
     write_reports(results, HERE / "results")
     for r in results["a0_a1"]:
-        print(f"{r['model']:17s} {r['scenario']:18s} A0 {r['A0_ms']:7.2f} ms ({r['A0_head_groups']} group)  "
+        print(f"{r['model']:17s} {r['scenario']:18s} A0 {r['A0_ms']:7.2f} ms (groups={r['A0_head_groups']})  "
               f"A1 {r['A1_ms']:7.2f} ms  speedup {r['speedup']:.3f}x  E2E {r['e2e_speedup']:.3f}x")

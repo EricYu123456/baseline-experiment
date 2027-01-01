@@ -74,10 +74,20 @@ def command_us(cols, rows, flash, overhead_us, *, tlc=(37.0, 37.0, 46.0)):
     return 4 * (cols + rows) / PCIE_GBS / 1e3 + last + overhead_us
 
 
-def grouped_attention_us(qkv_us, attention_us, handoff_us=HANDOFF_US):
-    """AiF's overlap: the host starts a head group as soon as flash has produced its Q, K and V."""
-    ready = done = 0.0
+def grouped_attention_schedule(qkv_us, attention_us, handoff_us=HANDOFF_US):
+    """Return wall time and QKV overlap with Host handoffs and computation, respectively."""
+    flash_end = sum(qkv_us)  # consecutive Flash commands, including their transfers
+    per_group = attention_us / len(qkv_us)
+    ready = done = wait_overlap = compute_overlap = 0.0
     for t in qkv_us:
         ready += t
-        done = max(done, ready) + handoff_us + attention_us / len(qkv_us)
-    return done
+        start = max(done, ready)
+        wait_overlap += min(handoff_us, max(0.0, flash_end - start))
+        start += handoff_us
+        compute_overlap += min(per_group, max(0.0, flash_end - start))
+        done = start + per_group
+    return done, wait_overlap, compute_overlap
+
+
+def grouped_attention_us(qkv_us, attention_us, handoff_us=HANDOFF_US):
+    return grouped_attention_schedule(qkv_us, attention_us, handoff_us)[0]

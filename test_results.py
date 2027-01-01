@@ -7,7 +7,8 @@ import unittest
 from xml.etree import ElementTree
 
 import a0_a1 as sim
-from aif_timing import PAGE, ceil_div
+from aif_timing import PAGE, ceil_div, grouped_attention_schedule
+from host_attention import group_factors, measurements
 import paper_check
 import plot_timing as plot
 from routing import DRAM, HERE, MIB, Request, models, parse_routes, place, q8
@@ -75,6 +76,54 @@ class BaselineTests(unittest.TestCase):
             self.assertGreater(cold.wall + hot.wall, max(cold.hot_shared + hot.hot_shared,
                                                        cold.cold_commands) + cold.activation)
 
+    def test_cpu_profiles_and_groups(self):
+        for m, best, averages in (
+                (self.q, 4, [8.563357, 9.866730, 11.268562, 12.620215]),
+                (self.d, 2, [6.577560, 7.425327, 8.253269, 9.058436])):
+            rows = [r for r in self.results["host_attention"] if r["model"] == m.name]
+            self.assertEqual([(r["kv_min"], r["kv_max"], r["padded_kv"], r["steps"]) for r in rows],
+                             [(1025, 1280, 1280, 768), (1281, 1536, 1536, 768),
+                              (1537, 1792, 1792, 768), (1793, 2047, 2048, 765)])
+            for r, expected in zip(rows, averages):
+                self.assertAlmostEqual(r["host_g1_ms"], expected, places=6)
+            scenes = {r["scenario"]: r for r in self.results["a0_a1"] if r["model"] == m.name}
+            self.assertEqual(scenes["AiF--"]["A0_head_groups"], best)
+            self.assertEqual(scenes["full_AiF"]["A0_head_groups"], 1)
+            for r in scenes.values():
+                g = r["A0_head_groups"]
+                self.assertAlmostEqual(r["A0_ms"], min(r[f"A0_{i}_groups_ms"] for i in sim.GROUPS))
+                self.assertAlmostEqual(r["A0_ms"], r[f"A0_{g}_groups_ms"])
+                for arm, count in (("A0", g), ("A1", 1)):
+                    host = sum(row["steps"] * row[f"host_g{count}_ms"] for row in rows) / 3069
+                    self.assertAlmostEqual(r[arm + "_attention_ms"], host)
+                self.assertAlmostEqual(r["A0_handoff_ms"], g * m.layers * r["handoff_us"] / 1000)
+                self.assertEqual(r["A1_handoff_ms"], 0)
+                self.assertEqual(r["A1_qkv_attention_overlap_ms"], 0)
+
+    def test_mismatched_profiles(self):
+        # Never interpolate missing runs or silently fall back to the DDR formula.
+        req = Request("inventory", 1024, 64, 0, [], [])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for folder in ("routes", "attention"):
+                (root / folder).mkdir()
+            (root / "routes/manifest.json").write_text("{}")
+            (root / "attention/manifest.json").write_text('{"routes_manifest_sha256":"wrong"}')
+            with self.assertRaisesRegex(ValueError, "same requests"):
+                measurements(self.q, [req], root)
+            f = root / "incomplete.csv"
+            f.write_text("prompt,step,padded,groups,repeat,ns,max_error\ninventory,32,1280,1,0,50,0\n")
+            with self.assertRaisesRegex(ValueError, "missing or mismatched"):
+                group_factors(f, [req])
+
+    def test_handoff_and_attention_overlap(self):
+        # Times in us. In the second example Flash finishes during the first handoff.
+        self.assertEqual(grouped_attention_schedule([80], 200, 50), (330, 0, 0))
+        self.assertEqual(grouped_attention_schedule([80, 30], 200, 50), (380, 30, 0))
+        self.assertEqual(grouped_attention_schedule([80, 90], 200, 50), (380, 50, 40))
+        self.assertEqual(grouped_attention_schedule([80, 210], 200, 50), (440, 50, 100))
+        self.assertEqual(grouped_attention_schedule([80, 90], 200, 0), (280, 0, 90))
+
     def test_trace_totals_and_time_accounting(self):
         rows = self.results["requests"]
         self.assertEqual(len(rows), 12)
@@ -123,17 +172,24 @@ class BaselineTests(unittest.TestCase):
             base = summary[r["model"], r["scenario"]]
             arm = r["arm"]
             self.assertAlmostEqual(r["tpot_ms"], base[arm + "_ms"])
-            self.assertAlmostEqual(r["qkv_ms"] + r["handoff_ms"] + r["attention_ms"],
+            ow, oa = r["qkv_handoff_overlap_ms"], r["qkv_attention_overlap_ms"]
+            self.assertAlmostEqual(r["qkv_ms"] + r["handoff_ms"] + r["attention_ms"] - ow - oa,
                                    base[arm + "_qkv_attention_ms"])
+            self.assertEqual(r["groups"], base["A0_head_groups"] if arm == "A0" else 0)
             self.assertAlmostEqual(r["host_ffn_ms"] + r["flash_ffn_ms"] - r["ffn_overlap_ms"],
                                    base[arm + "_moe_ms"])
             intervals = {}
+            concurrent = {"handoff": 0, "attention": 0}
             for lane, blocks in plot.lanes(r):
                 end = idle = 0
                 for key, ms in blocks:
                     self.assertGreater(ms, 0)
                     if key in ("idle", "handoff"):
                         idle += ms
+                    if key in concurrent:
+                        self.assertEqual(lane, "host")
+                        if arm == "A0":
+                            concurrent[key] += max(0, min(end + ms, r["qkv_ms"]) - end)
                     if key in ("qkv", "wo"):
                         self.assertEqual(lane, "flash" if arm == "A0" else "host")
                     if key == "ffn":
@@ -142,6 +198,8 @@ class BaselineTests(unittest.TestCase):
                 self.assertAlmostEqual(end, r["tpot_ms"])
                 self.assertAlmostEqual(idle, r[lane + "_idle_ms"])
                 self.assertAlmostEqual(100 * idle / end, r[lane + "_idle_pct"])
+            self.assertAlmostEqual(concurrent["handoff"], ow)
+            self.assertAlmostEqual(concurrent["attention"], oa)
             h, f = intervals["host"], intervals["flash"]
             self.assertAlmostEqual(min(h[1], f[1]) - max(h[0], f[0]), base[arm + "_overlap_ms"])
         for scene in plot.SCENES:

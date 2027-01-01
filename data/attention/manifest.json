@@ -1,0 +1,9 @@
+{
+  "routes_manifest_sha256": "52226971cdb40386eca57b72f62d5b8fe9fcd14fed4f8c6fd86c7b118ea3d4c4",
+  "sha256": {
+    "qwen3_groups.csv": "2a1ecafeb53ac69cbc7ee6cdf681c77695df4d04f773ff360303f146fb26ea48",
+    "qwen3_layers.csv.gz": "c6e98db5cb461b45ac79657962db2f9d0c67ac2d6749d5d63a6bb84543c76215",
+    "deepseek_groups.csv": "9437a34236efcbad5e16639f3fc48651ce4ec7f3e1ecfd4c4c792acdee6a8283",
+    "deepseek_layers.csv.gz": "dc593b8aa85aeb85823979da96666ec0400551845dbd529edaf50faaf860086c"
+  }
+}

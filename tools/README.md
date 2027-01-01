@@ -1,4 +1,4 @@
-# 從模型重新收集逐層路由
+# 從模型重新收集逐層路由與 Host attention 時間
 
 只想重算公開結果時，在專案根目錄執行 `python3 a0_a1.py` 即可。以下步驟用於重新推論，需要 x86-64 Linux、C++17、CMake、Python，以及能載入完整 GGUF 的主機。8 GiB 是重播時使用的預算。
 
@@ -26,7 +26,7 @@ cmake --build "$WORK/build" --target llama -j 12
 bash tools/run.sh "$WORK" "$WORK/src" "$WORK/build"
 ```
 
-[run.sh](run.sh) 會編譯收集器、產生題目、重新推論和計時，最後將新資料存到 `$WORK/routes`，保留原來的公開結果。使用同樣的模型檔重跑時，先比對 manifest 中的 GGUF SHA-256。若想重算自己的資料，可在另一份專案副本中以新目錄取代 `data/routes`，執行 `python3 a0_a1.py`。若模型大小或張量形式改變，須一併核對規格檔。CPU 型號、編譯選項、執行緒安排和浮點差異可能讓後續 greedy 序列不同。
+[run.sh](run.sh) 會編譯收集器、產生題目、重新推論和計時，最後將新資料存到 `$WORK/routes`，保留原來的公開結果。使用同樣的模型檔重跑時，先比對 manifest 中的 GGUF SHA-256。若想重算自己的資料，請在另一份專案副本中以新目錄取代 `data/routes`，接著依下節重新收集配對的 attention 時間。若模型大小或張量形式改變，須一併核對規格檔。CPU 型號、編譯選項、執行緒安排和浮點差異可能讓後續 greedy 序列不同。
 
 ## 收集與計時
 
@@ -35,6 +35,28 @@ bash tools/run.sh "$WORK" "$WORK/src" "$WORK/build"
 - 收集時每批 256 個輸入，要求所有 prefill logits，避免最後一層只保留最後一個位置。回呼依 `ffn_moe_topk-<layer>` 的實際 tensor stride 取出原始排名，每批核對各層筆數。先由最後的 prefill logits 選第一個輸出，再逐步做 1,023 次 forward。只記 ID，沒有保存生成文字或 gate 分數。
 - 另外做 CPU prefill 量測，關閉回呼，只要求最後一個位置的 logits，整批處理 1,024 個輸入。每次清空 KV，暖機一次後計時三次。從呼叫 `llama_decode` 計到 `llama_synchronize` 完成，排除模型載入與 tokenize。路由收集和 CPU 參考計時的 batch 大小不同。容量模型假設逐層串流，暖機環境則已可存取全部權重。
 - [package.py](package.py) 只封裝壓縮路由和 [manifest](../data/routes/manifest.json)，包含模型與路由的 SHA-256、三次 CPU prefill 微秒數和排除結束符的次數。路由 SHA-256 針對解壓縮後的資料。
+
+## 重新量測 Host attention
+
+重算已發布的結果只需 [data/attention](../data/attention) 與 [data/routes](../data/routes)。以下指令用於換機器量測或重建原始資料。先依上方步驟準備 GGUF 與 llama.cpp，保留 Linux 共享函式庫和 OpenMP。使用原路由時可略過 `bash tools/run.sh`。在專案根目錄執行以下指令。
+
+```bash
+bash tools/attention/run.sh "$WORK" "$WORK/src" "$WORK/build"
+```
+
+[量測腳本](attention/run.sh) 會比對 GGUF 和專案路由清單中的 SHA-256，再用相同的題目與推論設定各跑兩次，分別量完整推論與分組成本。Qwen3 預設綁定實體核心 0–11，DeepSeek 綁定 32–43，兩者各用 12 個執行緒。可用環境變數 `QWEN3_CORES` 和 `DEEPSEEK_CORES` 指定本機的 12 個實體核心。這次使用雙插槽 EPYC 9354，部分時段兩個插槽各有工作。重現腳本依序執行兩個模型，實際耗時會受機器負載、CPU 頻率和記憶體配置影響。
+
+1. [observer.cpp](attention/observer.cpp) 透過 Linux 動態連結觀察 ggml CPU 原有的同步點。主執行緒在每個算子的執行緒同步結束後讀取單調時鐘，沿用原本的 RMSNorm 融合。量測沒有在 attention 內額外切開運算圖。時間包含原有同步與少量觀察器開銷。觀察器依賴上述 llama.cpp 版本的符號及融合規則。
+2. [groups.hpp](attention/groups.hpp) 在另一趟推論擷取第 32、96、…、992 步的 query、遮罩、KV 和原始輸出。對每個位置重播全部層的 CPU `FLASH_ATTN_EXT`，分為 1、2、4 組。Qwen3 同步切分 query 和 KV heads，DeepSeek 各組共用同一份壓縮 KV。各形狀先暖機一次，再按三種組數的六種排列各測一次，檢查重組後的結果與原始核心輸出的最大絕對差。這些時間只用於計算分組的相對開銷。
+3. [extract.py](attention/extract.py) 核對兩趟推論的每題路由、步數、層號與算子，將結果存入 `$WORK/attention`。原始記錄位於 `$WORK/run/prof`。若路由雜湊或層數不符，先檢查模型和推論設定，避免混用不同推論的資料。
+
+| 檔案 | 內容 |
+|---|---|
+| `*_layers.csv.gz` | 每題、每個 decode 步驟、每層一列。`step` 從 1 開始，有效 KV 長度為 1,024 加上 step，`padded` 是核心看到的長度。從 `core` 到 `wo` 皆為 ns。末兩欄 `qkv`、`wo` 只供核對，重播另依 A0、A1 的投影配置計時。 |
+| `*_groups.csv` | 每題 16 個位置 × 3 種組數 × 6 次。每列的 `ns` 是所有層、所有組的核心總時間，`max_error` 為該次輸出的最大絕對差。 |
+| `manifest.json` | 上述四個檔案的 SHA-256，以及所配對的 `data/routes/manifest.json` 雜湊。重播前會一併檢查。 |
+
+若要採用新量測，在另一份專案副本中以 `$WORK/attention` 取代整個 `data/attention`，再執行 `python3 a0_a1.py` 和 `python3 plot_timing.py`。程式保留每步每層的實測變動。輸出表 [host_attention.csv](../results/host_attention.csv) 的 `core_ms` 只包含原始核心，`host_g1_ms` 是完整的 Host attention，`host_g2_ms` 和 `host_g4_ms` 是套用同題、同對齊長度核心耗時比例後的估算。時間均不含交接、QKV 與 W_O。測試中的公開數值會隨新量測改變。
 
 ## 讀取單一位置
 

@@ -1,27 +1,29 @@
 # AiF−− 的 MoE 計時模型
 
-在 8 GiB 主機、DDR5 86.4 GB/s、1,024 個輸入和 1,024 個輸出的設定下，**把 QKV 和輸出投影一起移到 Host，估計讓 Qwen3 的每步 decode 時間減少 21.6%，DeepSeek 減少 20.3%**。兩組重播同一批真實推論路由。加速比用 A0 平均時間除以 A1 平均時間。
+在 8 GiB Host、DDR5 86.4 GB/s、1,024 個輸入和 1,024 個輸出的設定下，**將 QKV 和輸出投影從 Flash 移到 Host，估計讓 Qwen3 每步 decode 時間減少 18.9%，DeepSeek 減少 16.0%**。A0 已在 1、2、4 組 head 中選出平均耗時最短的配置。加速比為 A0 平均時間除以 A1 平均時間。
 
-| 模型 | A0（ms/token） | A1（ms/token） | Decode 加速 | A0 整答（秒） | A1 整答（秒） | 整答加速 |
-|---|---:|---:|---:|---:|---:|---:|
-| Qwen3-30B-A3B | 135.07 | 105.91 | **1.275×** | 150.75 | 120.90 | 1.247× |
-| DeepSeek-V2-Lite | 58.86 | 46.91 | **1.255×** | 69.75 | 57.53 | 1.212× |
+| 模型 | A0 分組 | A0（ms/token） | A1（ms/token） | Decode 加速 | A0 整答（秒） | A1 整答（秒） | 整答加速 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Qwen3-30B-A3B | 4 | 141.57 | 114.74 | **1.234×** | 157.39 | 129.93 | 1.211× |
+| DeepSeek-V2-Lite | 2 | 63.67 | 53.49 | **1.190×** | 74.68 | 64.26 | 1.162× |
 
-每個模型各跑三筆獨立的單一請求，等權平均。路由來自 Q8_0 模型實際生成，**A0、A1 的時間是估算值**。整答另含實測的 CPU prefill 參考時間與模擬的權重搬運。這六筆請求足以檢查排程和容量，不能代表所有使用情境。
+每個模型各跑三筆獨立的單一請求，等權平均。兩組重播相同的 Q8_0 路由。Host attention 採用 CPU 在各個 KV 長度下的逐層實測值，分組時另依核心實測比例調整。**A0、A1 的總時間是排程估算值**。整答另含 CPU prefill 實測時間與模擬的權重搬運。這六筆請求適合檢查排程和容量，無法涵蓋所有使用情境。
 
 ## 每個 token 的時間花在哪裡？
 
-[![AiF−− 各部分的每步耗時，Qwen3 從 135.07 降至 105.91 ms，DeepSeek 從 58.86 降至 46.91 ms](results/aif_minus.png)](results/aif_minus.png)
+[![AiF−− 各部分的每步耗時，Qwen3 從 141.57 降至 114.74 ms，DeepSeek 從 63.67 降至 53.49 ms](results/aif_minus.png)](results/aif_minus.png)
 
-每組的 Host 和 Flash 共用同一條時間軸。圖中把各層同類工作合併，保留實際重播算出的並行時間，區段位置只表示彙總後的分工。**只要看其中一排的總長，就能讀出每步耗時。** 例如 DeepSeek 的 A1，Host 和 Flash 分別花 12.55 和 37.78 ms 執行 FFN，其中 12.16 ms 同時進行，所以這段共花 38.17 ms。
+Host 和 Flash 共用時間軸，**讀其中一排的總長就能得到每步耗時**。圖中按工作類型彙總所有層，保留重播算出的並行時間。相鄰區塊的位置不代表每層的完整執行順序。
 
-- 藍色在 Host 包括常駐 expert、共享 FFN 和冷 expert 的啟動函數，在 Flash 包括冷 expert 的 Gate、Up 和 Down 命令。命令時間含傳輸。
-- 深灰色合併 Router、加權合併、Dense FFN、詞表等 Host 工作。淺灰色與紫色斜線加總為右側閒置時間。斜線表示 A0 交接時兩端一起等待，計入每步總長一次。
+- 橘色是 QKV，綠色是 Host attention。A0 以 Flash 算完全部 QKV 的時間為界，將綠色分成與 QKV 重疊、接著獨立執行的兩段。例如 Qwen3 的 4 組合計 11.37 ms，其中 8.52 ms 與 QKV 重疊，剩下 2.85 ms。綠色區段的數量與 head 組數無關。
+- 紫色斜線是 Host 交接等待，計入 Host 閒置。這時 Flash 可以繼續算下一組 QKV。Qwen3 每步交接共 9.60 ms，其中 7.20 ms 與 QKV 重疊。淺灰色是其餘閒置時間。右側分別列出兩端的總閒置時間與比例。
+- 藍色在 Host 包括常駐 expert、共享 FFN 和冷 expert 的啟動函數，在 Flash 包括冷 expert 的 Gate、Up 和 Down 命令。DeepSeek 的 A1 兩端分別花 12.55 和 37.78 ms，其中 12.16 ms 同時進行，所以 FFN 共花 38.17 ms。
+- 深灰色合併 Router、加權合併、Dense FFN、詞表等 Host 工作。所有 Flash 命令時間都含傳輸。
 
 [向量圖 SVG](results/aif_minus.svg) · [PDF](results/aif_minus.pdf) · [分項數據 CSV](results/decode_breakdown.csv)
 
 <details>
-<summary>查看完整 AiF 的對照圖</summary>
+<summary>查看完整 AiF 的對照圖（兩個模型的 A0 都選 1 組）</summary>
 
 [![完整 AiF 的 Host 和 Flash 每步耗時](results/aif_full.png)](results/aif_full.png)
 
@@ -46,8 +48,8 @@
 
 | 模型 | A0 → A1 每層常駐顆數 | A0 → A1 實際呼叫命中率 | 投影與 attention 省下 | MoE 增加 | 每步淨省 |
 |---|---:|---:|---:|---:|---:|
-| Qwen3 | 29 → 25 | 22.31% → 19.12% | 32.66 ms | 3.50 ms | 29.16 ms |
-| DeepSeek | 28 → 27 | 43.54% → 41.95% | 12.92 ms | 0.97 ms | 11.95 ms |
+| Qwen3 | 29 → 25 | 22.31% → 19.12% | 30.32 ms | 3.50 ms | 26.82 ms |
+| DeepSeek | 28 → 27 | 43.54% → 41.95% | 11.16 ms | 0.97 ms | 10.18 ms |
 
 A1 的投影權重占去部分 DRAM，讓更多 expert 呼叫落到 Flash。這批路由中，新增的 MoE 時間小於移動投影省下的時間。投影項包含 QKV 和 attention 的重疊，以及 W_O。差額用未四捨五入的數字計算。
 
@@ -55,7 +57,7 @@ A1 的投影權重占去部分 DRAM，讓更多 expert 呼叫落到 Flash。這�
 
 1. 用 [Qwen3-30B-A3B-Instruct-2507-FP8](https://huggingface.co/Qwen/Qwen3-30B-A3B-Instruct-2507-FP8) 和 [DeepSeek-V2-Lite-Chat](https://huggingface.co/deepseek-ai/DeepSeek-V2-Lite-Chat) 轉出的 Q8_0 GGUF 各跑庫存計算、程式分析、繁體中文自然觀察三題。每次重置 KV。用 greedy decoding，為固定輸出長度而排除結束符。DeepSeek 庫存題有 13 步原本首選結束符，其餘五筆為 0 步。
 2. 用 llama.cpp 的推論回呼記下每個位置、每個 MoE 層的 top-k expert ID。Qwen3 有 48 層，每層從 128 顆選 8 顆。DeepSeek 第 0 層是 Dense FFN，第 1–26 層各從 64 顆選 6 顆，另有共享 FFN。
-3. 最後一個輸入位置已產生第一個輸出，所以每筆包含 1,024 個 prefill 位置和 1,023 次 decode。共記錄 3,316,140 個 expert ID，其中 1,657,260 個用於 decode。每筆路由只生成一次，兩組逐步重播，沒有循環延長短紀錄。
+3. 最後一個輸入位置已產生第一個輸出，所以每筆包含 1,024 個 prefill 位置和 1,023 次 decode。共記錄 3,316,140 個 expert ID，其中 1,657,260 個用於 decode。兩組逐步重播同一份路由。另跑 CPU 計時與分組實驗時，逐筆核對完整路由的 SHA-256。
 4. 在每層直接數出選中 ID 小於常駐顆數的次數，除以實際 routed expert 呼叫次數。共享與一般 FFN 不列入命中率。
 
 [逐層命中與補讀清單](results/layers.csv) · [每筆請求與 p95](results/requests.csv) · [原始路由與雜湊](data/routes) · [重新收集的方法](tools/README.md)
@@ -88,12 +90,49 @@ N = min(每層 expert 總數, floor(可用容量 / (MoE 層數 × 單顆 expert 
 
 ## 計時與硬體假設
 
-### Decode 排程
+### Host attention 如何隨 KV 長度變化？
 
-- 以 DDR5 **86.4 GB/s** 為 Host 頻寬上限，依權重和向量的讀寫量計時。Attention 隨實際 KV 長度 1,025 到 2,047 成長，每步讀一次有效 KV、寫入一筆新 KV。假設共享 KV 可重用。這是偏樂觀的頻寬模型，沒有獨立量測每個 CPU 核心的算力、同步、量化轉換與非線性運算。
-- A0 的 QKV 比較固定切成 1、2、4 組，按各組就緒時間銜接 Host attention，每組另加 50 µs 交接。DeepSeek 只在首組送共享 KV_A。所有組完成後才算 W_O。依整段長度的投影時間選一次，兩模型主設定都選 1 組。固定 4 組的 A0 各為 139.15、60.96 ms/token。
+用 AMD EPYC 9354 的 12 個實體核心、Q8_0 權重和 FP16 KV 跑 llama.cpp。每個模型共量 3,069 步。下表是每步所有層的 Host attention 平均時間，單位為 ms。A1 一次處理所有 heads，使用完整推論實測值。A0 欄已依選定的組數調整，尚未扣掉與 QKV 重疊的部分。
+
+| 有效 KV 長度 | 核心收到的 KV 長度 | Qwen3 A1 | Qwen3 A0，4 組 | DeepSeek A1 | DeepSeek A0，2 組 |
+|---|---:|---:|---:|---:|---:|
+| 1,025–1,280 | 1,280 | 8.56 | 8.90 | 6.58 | 6.64 |
+| 1,281–1,536 | 1,536 | 9.87 | 10.60 | 7.43 | 7.50 |
+| 1,537–1,792 | 1,792 | 11.27 | 12.27 | 8.25 | 8.32 |
+| 1,793–2,047 | 2,048 | 12.62 | 13.72 | 9.06 | 9.12 |
+| **全程平均** | | **10.58** | **11.37** | **7.83** | **7.90** |
+
+重播直接讀取每題、每步、每層的時間。表中的四個區間對應 llama.cpp 將 KV 長度向上對齊到 256 的倍數。只在估算分組對核心耗時的影響時，才按同題、同對齊長度彙整。資料涵蓋 1,025–2,047 個有效位置，超過範圍要重新量測。
+
+- 計入 CPU 的 attention 核心、RoPE、Q/K 或 latent 正規化、KV 寫入、遮罩與資料重排，DeepSeek 另含 MLA 的 K_B、V_B。排除 QKV 投影、W_O、層輸入正規化、FFN 和裝置交接。已量到的正規化不會在其他 Host 工作重複計時，權重仍占用 DRAM。
+- 分組測試用真實 Q 和 KV 重播相同核心，取各位置六次的中位數，再對相同請求和對齊長度取平均。該層的預估時間為 `完整推論的核心時間 × 分組核心時間比值 + 該層其餘 attention 實測時間`。1 組比值固定為 1。共 1,728 次分組量測，重組後的輸出最大絕對誤差為 0。
+- 實測機沒有將頻寬限制在 86.4 GB/s。DDR5 **86.4 GB/s** 仍用於 Host 投影、FFN、路由等其餘讀寫量估算。調整模擬頻寬時，CPU 實測值保持固定。這些結果適用於本次 CPU、核心數和推論實作。
+
+[依 KV 長度彙整的數據](results/host_attention.csv) · [逐層 CPU 時間與分組樣本](data/attention) · [量測方式與重現步驟](tools/README.md#重新量測-host-attention)
+
+### A0 如何選擇 head 分組？
+
+A0 固定用 1、2、4 組各重播一次，對每個模型和硬體情境選平均耗時最低的組數。三題共用該設定，生成途中不換組，也不按 expert 命中率選組。下表列出 AiF−− 主設定的完整每步時間。
+
+| 模型 | 1 組 | 2 組 | 4 組 | 選定配置 |
+|---|---:|---:|---:|---|
+| Qwen3 | 143.90 ms | 141.84 ms | **141.57 ms** | 32 個 query heads 分 4 組，每組 8 個 |
+| DeepSeek | 65.43 ms | **63.67 ms** | 64.26 ms | 16 個 query heads 分 2 組，每組 8 個 |
+
+分組能讓 Host 提早開始 attention，代價是額外的命令、交接與 CPU 核心開銷。Qwen3 的 4 組比 2 組僅快 0.27 ms，約 0.19%。完整 AiF 的 Flash 較快，兩個模型都以 1 組最低。所有配置都計算完整的 heads。
+
+Flash 連續送出各組的 QKV，DeepSeek 只在第一組送出共享 KV_A。每層令 `Fᵢ` 為 Flash 完成第 i 組 QKV 的累計時間，`Hᵢ` 為 Host 完成該組 attention 的累計時間。假設該層的 Host attention 時間平均分給 G 組，`H₀ = 0`。
+
+```text
+Hᵢ = max(Hᵢ₋₁, Fᵢ) + 50 µs + 該層分組後的 Host attention 時間 / G
+```
+
+50 µs 是每組的交接假設。最後一組完成才執行 W_O。以 Qwen3 為例，重播得到的 QKV 到 attention 總時間為 `27.843 + 9.600 + 11.370 − 7.200 − 8.517 = 33.096 ms`。CSV 的 `qkv_attention_ms` 已扣掉 QKV 與交接、運算各自的重疊時間（`qkv_handoff_overlap_ms` 和 `qkv_attention_overlap_ms`）。A1 沒有 Flash QKV 交接，在請求表中以 `groups=0` 表示。
+
+### FFN 排程
+
 - Router 完成後，同一層的 Host 跑常駐 expert 和共享 FFN，Flash 逐顆跑未常駐 expert。每顆先在 Flash 合算 Gate 和 Up，回傳兩個中間向量。Host 優先執行 SwiGLU 並送回結果，Flash 才執行 Down。這段 Host 啟動函數會暫停其他 Host FFN 工作。
-- 每層獨立計算 `MoE 時間 = 冷 expert 的 Host 啟動時間 + max(常駐與共享 FFN 時間, 冷 expert 的 Flash 命令時間)`。兩端都完成才加權合併並進入下一層。Router、合併、Dense FFN、正規化權重、殘差和詞表等另計。CSV 的 `overlap_ms` 是已扣掉的重疊時間，不能再加回總時間。
+- 每層獨立計算 `MoE 時間 = 冷 expert 的 Host 啟動時間 + max(常駐與共享 FFN 時間, 冷 expert 的 Flash 命令時間)`。兩端都完成才加權合併並進入下一層。Router、合併、Dense FFN、其餘正規化權重、殘差和詞表等另計。CSV 的 `overlap_ms` 是已扣掉的重疊時間，不能再加回總時間。
 
 ### Flash 與整答
 
@@ -106,20 +145,20 @@ N = min(每層 expert 總數, floor(可用容量 / (MoE 層數 × 單顆 expert 
 
 | 情境 | Qwen3 的 A1 decode 加速 | DeepSeek 的 A1 decode 加速 |
 |---|---:|---:|
-| AiF−− 主設定 | 1.275× | 1.255× |
-| DDR 有效頻寬 75.6 GB/s | 1.254× | 1.236× |
-| 取消額外 50 µs 交接 | 1.253× | 1.226× |
-| 同時改為 75.6 GB/s、0 µs 交接 | 1.232× | 1.208× |
-| 每波另計 15.5 µs ECC | 1.318× | 1.291× |
-| 同層 Host 與 Flash FFN 完全串行 | 1.271× | 1.206× |
-| 每顆冷 expert 的 Host 啟動額外加 5 µs | 1.271× | 1.252× |
-| 完整 AiF，僅作延伸對照 | 1.059× | 1.118× |
+| AiF−− 主設定 | 1.234× | 1.190× |
+| DDR 有效頻寬 75.6 GB/s | 1.216× | 1.176× |
+| 取消額外 50 µs 交接 | 1.213× | 1.146× |
+| 同時改為 75.6 GB/s、0 µs 交接 | 1.195× | 1.133× |
+| 每波另計 15.5 µs ECC | 1.288× | 1.225× |
+| 同層 Host 與 Flash FFN 完全串行 | 1.231× | 1.158× |
+| 每顆冷 expert 的 Host 啟動額外加 5 µs | 1.230× | 1.189× |
+| 完整 AiF，僅作延伸對照 | 1.052× | 1.094× |
 
 完整 AiF 假設權重可連續讀，第一波 28 µs、後續 9.7 µs，每晶片 6.4 GB/s。各情境只更動表中指定的參數，路由和常駐集合保持相同。[所有分項與分組結果](results/a0_a1.csv)
 
 ## 重算結果
 
-已有壓縮路由和 prefill 計時資料，僅需 Python 3.9 以上的標準函式庫。
+專案已包含壓縮路由、CPU prefill 和逐層 attention 時間。重算只需 Python 3.9 以上的標準函式庫。
 
 ```bash
 python3 a0_a1.py
@@ -130,7 +169,7 @@ python3 test_results.py
 
 [plot_timing.py](plot_timing.py) 會重播相同路由，產生兩張 SVG 和分項 CSV。若也要輸出高解析度 PNG 與 PDF，可在有 PyGObject、PyCairo、librsvg 和思源黑體（Noto Sans CJK TC）的環境執行 `python3 plot_timing.py --export`。兩張圖各自依最長的一排設定刻度，同一張圖內的四組時間條可直接比較。
 
-[a0_a1.py](a0_a1.py) 負責時程與報表，[routing.py](routing.py) 負責容量、驗證與路由重播，[aif_timing.py](aif_timing.py) 負責 Flash 命令。若要從原始模型重新收集路由，請參考 [tools/README.md](tools/README.md)。
+[a0_a1.py](a0_a1.py) 負責時程與報表，[host_attention.py](host_attention.py) 配對 CPU 實測資料並換算各組時間，[routing.py](routing.py) 負責容量、驗證與路由重播，[aif_timing.py](aif_timing.py) 負責 Flash 命令。若要從原始模型重新收集路由與 CPU 時間，請參考 [tools/README.md](tools/README.md)。
 
 ## 附錄　原論文的八模型對照
 

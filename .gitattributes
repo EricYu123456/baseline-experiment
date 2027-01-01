@@ -1,0 +1,3 @@
+# Checksums use the original LF bytes, including on autocrlf checkouts.
+data/routes/manifest.json text eol=lf
+data/attention/*_groups.csv text eol=lf
