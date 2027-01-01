@@ -1,0 +1,13 @@
+model,scenario,boot,gemv,layout_hits,misses,major_faults,cr_ns,max_abs_error_11_threads
+Qwen3-30B,AiF--,1,59040,59040,0,0,0,0.005043
+Qwen3-30B,AiF--,2,59040,59040,0,0,0,0.005043
+Qwen3-30B,AiF--,3,59040,59040,0,0,0,0.005043
+Qwen3-30B,full_AiF,1,59040,59040,0,0,9700,0.005043
+Qwen3-30B,full_AiF,2,59040,59040,0,0,9700,0.005043
+Qwen3-30B,full_AiF,3,59040,59040,0,0,9700,0.005043
+DeepSeek-V2-Lite,AiF--,1,22416,22416,0,0,0,0.014771
+DeepSeek-V2-Lite,AiF--,2,22416,22416,0,0,0,0.014771
+DeepSeek-V2-Lite,AiF--,3,22416,22416,0,0,0,0.014771
+DeepSeek-V2-Lite,full_AiF,1,22416,22416,0,0,9700,0.014771
+DeepSeek-V2-Lite,full_AiF,2,22416,22416,0,0,9700,0.014771
+DeepSeek-V2-Lite,full_AiF,3,22416,22416,0,0,9700,0.014771

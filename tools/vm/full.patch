@@ -1,0 +1,11 @@
+--- a/conv_ftl.c
++++ b/conv_ftl.c
+@@ -1171,7 +1171,7 @@
+ 		for (plane = 0; plane < AIF_MAX_PLANES_PER_CHIP; plane++)
+ 			max_plane_pages = max(max_plane_pages, chip->plane_page_count[plane]);
+ 
+-		plane_read_ns = max_plane_pages * AIF_CR_READ_LATENCY_NS;
++		plane_read_ns = max_plane_pages ? 28000ULL + (max_plane_pages - 1) * AIF_CR_READ_LATENCY_NS : 0;
+ 		chip_bandwidth_ns = aif_bytes_to_ns(chip->page_count * layout->page_size,
+ 							 AIF_CHIP_BANDWIDTH_BYTES_S);
+ 		chip_compute_ns = max(plane_read_ns, chip_bandwidth_ns);

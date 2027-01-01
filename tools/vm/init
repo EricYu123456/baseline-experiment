@@ -1,0 +1,17 @@
+#!/bin/busybox sh
+/bin/busybox --install -s /bin
+export PATH=/bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+for mod in nvme-auth nvme-core nvme; do insmod /$mod.ko || poweroff -f; done
+insmod /nvmev.ko memmap_start=12G memmap_size=24G cpus=13,14 || poweroff -f
+sleep 1
+export LD_LIBRARY_PATH=/lib OMP_NUM_THREADS=12 OMP_DYNAMIC=false OMP_PROC_BIND=close
+export OMP_PLACES='{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11}'
+export OMP_WAIT_POLICY=ACTIVE GOMP_SPINCOUNT=300000
+ulimit -c 0
+if /bench /dev/vda /tmp/results && cat /tmp/results >/dev/vdb && sync; then
+    echo AIF_VM_DONE
+fi
+poweroff -f

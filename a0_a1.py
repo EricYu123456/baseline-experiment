@@ -3,6 +3,9 @@ from dataclasses import dataclass
 import csv
 from math import ceil
 from statistics import mean
+from collections import Counter
+
+from vm_trace import BOOTS, CPU_FIELDS, Guest, cpu_trace
 
 from aif_timing import (AIF, AIF_MINUS, AIF_MINUS_ECC, CHANNELS, CHANNEL_GBS, HANDOFF_US,
                         PAGE, PCIE_GBS, Flash, ceil_div, command_us, grouped_attention_schedule)
@@ -43,6 +46,7 @@ SCENARIOS = (MAIN, Scenario("DDR75.6", ddr_gbs=75.6),
              Scenario("handoff0", handoff_us=0), Scenario("DDR75.6_handoff0", 75.6, 0),
              Scenario("ECC", flash=AIF_MINUS_ECC), Scenario("serial_FFN", parallel=False),
              Scenario("activation+5us", extra_activation_us=5), Scenario("full_AiF", flash=AIF))
+MEASURED = (MAIN, SCENARIOS[-1])
 
 
 def qkv_rows(m, groups):
@@ -62,6 +66,7 @@ class Projection:
     attention: float
     qkv_handoff_overlap: float
     qkv_attention_overlap: float
+    step_wo: tuple = ()
 
 
 def attention(m, s, steps, arm, groups=1):
@@ -149,26 +154,49 @@ def startup(m, s, request, placement):
                 prefill_io_s=io / 1e6, ttft_s=(request.cpu_us + io) / 1e6)
 
 
-def replay(m, s, req, p, hits, groups, proj):
-    times = [moe_layer(m, s, n) for n in range(m.top_k + 1)]
-    parts = fixed(m, s)
-    base = sum(parts.values()) + proj.wo
-    # hits[t][l] comes from that exact token and layer. Never take max over the whole token.
-    moe = [sum(times[n].wall for n in step) for step in hits]
-    if len(proj.wall) != len(moe):
-        raise ValueError("attention and routing step counts differ")
-    total = [base + a + b for a, b in zip(proj.wall, moe)]
-    histogram = [0] * len(times)
-    for step in hits:
-        for n in step:
-            histogram[n] += 1
+def measured_projection(steps, table, groups):
+    if not groups:  # A1, from the native decoder at each actual step
+        qkv = [t.qkv_ns / 1000 for t in steps]
+        wo = tuple(t.wo_ns / 1000 for t in steps)
+        attn = [sum(t.layers_us[1]) for t in steps]
+        return Projection([q+a for q, a in zip(qkv, attn)], mean(wo), mean(qkv), 0, mean(attn), 0, 0, wo)
+    taps = [table.pipes[t.padded, groups] for t in steps]
+    return Projection([p.wall-p.wo for p in taps],
+                      *(mean(getattr(p, k) for p in taps) for k in
+                        ("wo", "qkv", "handoff", "attention", "qkv_handoff_overlap", "qkv_attention_overlap")),
+                      tuple(p.wo for p in taps))
+
+
+def replay(m, s, req, p, hits, groups, proj, table=None, cpu=None):
     steps = len(hits)
-    calls = sum(n * count for n, count in enumerate(histogram))
+    if len(proj.wall) != steps:
+        raise ValueError("attention and routing step counts differ")
+    if table is None:  # Historical sensitivity study, separate from the measurements
+        times = [moe_layer(m, s, n) for n in range(m.top_k + 1)]
+        parts = fixed(m, s)
+        fixed_us = [sum(parts.values())] * steps
+        moe = [sum(times[n].wall for n in step) for step in hits]
+        counts = Counter(n for step in hits for n in step)
+        active = [(times[n], count) for n, count in counts.items()]
+    else:
+        parts = dict(router_merge=mean(c["router"]+c["merge"] for c in cpu),
+                     dense=mean(c["dense"] for c in cpu), other=mean(c["other"] for c in cpu))
+        fixed_us = [c["router"]+c["merge"]+c["dense"]+c["other"] for c in cpu]
+        # The concurrent graph already contains the shared FFN. Index each layer at its own hit count.
+        layer = [[table.ffn[l, n, 2] for n in range(m.top_k+1)]
+                 for l in range(m.dense_layers, m.layers)]
+        moe = [sum(t[n].wall for t, n in zip(layer, step, strict=True)) for step in hits]
+        active = [(t[n], count) for t, column in zip(layer, zip(*hits))
+                  for n, count in Counter(column).items()]
+    wo = proj.step_wo or (proj.wo,) * steps
+    total = [a+b+c+d for a, b, c, d in zip(fixed_us, proj.wall, wo, moe, strict=True)]
+    calls = sum(map(sum, hits))
     parts.update(qkv_attention=mean(proj.wall), wo=proj.wo, moe=mean(moe))
     services = {key + "_ms": getattr(proj, key) / 1e3 for key in
                 ("qkv", "handoff", "attention", "qkv_handoff_overlap", "qkv_attention_overlap")}
-    diag = {f"{key}_ms": sum(n * getattr(t, key) for t, n in zip(times, histogram)) / steps / 1e3
+    diag = {f"{key}_ms": sum(n * getattr(t, key) for t, n in active) / steps / 1e3
             for key in ("hot_shared", "cold_commands", "activation", "overlap")}
+    diag["host_ffn_ms"] = parts["moe"]/1e3 - diag["cold_commands_ms"] + diag["overlap_ms"]
     start = startup(m, s, req, p)
     return dict(model=m.name, scenario=s.name, prompt=req.name, arm=p.arm, groups=groups,
                 hot_per_layer=p.hot, hit_pct=100 * calls / (steps * m.top_k * m.routed),
@@ -197,9 +225,26 @@ def summarize(m, s, rows, group_costs):
     return summary
 
 
-def reports(detail_scenarios=(MAIN,)):
+def measured_rows(m, scene, reqs, placements, profiles, counts, cpu, table):
+    options = {g: {r.name: measured_projection(profiles[r.name], table, g) for r in reqs}
+               for g in GROUPS}
+    costs = {g: mean(mean(p.wall) + p.wo for p in opt.values()) for g, opt in options.items()}
+    best = min(costs, key=costs.get)
+    rows = []
+    for r in reqs:
+        for p in placements:
+            g = best if p.arm == "A0" else 0
+            proj = options[g][r.name] if g else measured_projection(profiles[r.name], table, 0)
+            rows.append(replay(m, scene, r, p, counts[r.name, p.arm], g, proj, table, cpu[r.name]))
+    summary = summarize(m, scene, rows, costs)
+    summary["handoff_us"] = summary["A0_handoff_ms"] * 1000 / (m.layers * best)
+    return summary, rows
+
+
+def reports(detail_scenarios=MEASURED):
     """Select which scenarios retain per-request diagnostics in addition to the summary."""
-    out = {"a0_a1": [], "requests": [], "memory": [], "layers": [], "host_attention": []}
+    out = {k: [] for k in ("a0_a1", "requests", "memory", "layers", "host_attention", "analytical",
+                            "host_cpu", "vm_gemv", "vm_attention", "vm_ffn", "vm_runs", "vm_boots")}
     for m in models():
         reqs = list(requests(m))
         # All prompts use the same input and output limits. No routing data enters the budget.
@@ -223,7 +268,26 @@ def reports(detail_scenarios=(MAIN,)):
                 counts[r.name, p.arm] = hits
                 out["layers"].extend(layer_rows(m, r, p, hits))
 
-        # A0's projection schedule depends only on the Flash model and handoff.
+        cpu = cpu_trace(m, reqs, profiles)
+        for name, records in cpu.items():
+            out["host_cpu"].append(dict(model=m.name, prompt=name, steps=len(records),
+                **{k+"_ms": mean(c[k] for c in records)/1000 for k in CPU_FIELDS}))
+        for s in MEASURED:
+            guest = Guest(m, s, qkv_rows)
+            table = guest.table()
+            guest.diagnostics(out, table)
+            args = (m, s, reqs, placements, profiles, counts, cpu)
+            summary, rows = measured_rows(*args, table)
+            out["a0_a1"].append(summary)
+            if s in detail_scenarios:
+                out["requests"].extend(rows)
+            for boot in BOOTS:
+                one, _ = measured_rows(*args, guest.table((boot,)))
+                out["vm_boots"].append(dict(model=m.name, scenario=s.name, boot=boot,
+                    **{k: one[k] for k in ("A0_ms", "A1_ms", "speedup", "A0_head_groups",
+                                          "A0_1_groups_ms", "A0_2_groups_ms", "A0_4_groups_ms")}))
+
+        # Retain the previous analytical model as a sensitivity reference.
         # Choose one fixed grouping across all requests, independently of expert hits.
         cache = {}
         for s in SCENARIOS:
@@ -242,9 +306,7 @@ def reports(detail_scenarios=(MAIN,)):
                 for p in placements:
                     groups, proj = (best, selected[r.name]) if p.arm == "A0" else (0, a1)
                     rows.append(replay(m, s, r, p, counts[r.name, p.arm], groups, proj))
-            out["a0_a1"].append(summarize(m, s, rows, costs))
-            if s in detail_scenarios:
-                out["requests"].extend(rows)
+            out["analytical"].append(summarize(m, s, rows, costs))
     return out
 
 

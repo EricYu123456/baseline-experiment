@@ -4,7 +4,7 @@
 <defs><pattern id="wait" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(35)"><rect width="8" height="8" fill="#eee9fa"/><rect width="3" height="8" fill="#9c8abd"/></pattern></defs>
 <rect x="0.000" y="0.000" width="1720.000" height="922.00" rx="0.00" fill="#fff" stroke="none" stroke-width="1.6"/>
 <text x="32.00" y="51.00" font-size="36" font-weight="700" fill="#192331" text-anchor="start">完整 AiF   每個 token 的解碼時間</text>
-<text x="1688.00" y="50.00" font-size="22" font-weight="400" fill="#506073" text-anchor="end">Q8_0   ·   EPYC 9354，12 核心   ·   模擬 DDR5 86.4 GB/s   ·   1,024 in / 1,024 out   ·   ms/token</text>
+<text x="1688.00" y="50.00" font-size="22" font-weight="400" fill="#506073" text-anchor="end">Q8_0   ·   EPYC 9354，12 核心   ·   QEMU + NVMeVirt-AiF   ·   1,024 in / 1,024 out   ·   ms/token</text>
 <rect x="33.000" y="80.000" width="30.000" height="22.00" rx="4.00" fill="#ff813a" stroke="none" stroke-width="1.6"/>
 <text x="74.00" y="99.00" font-size="21" font-weight="400" fill="#192331" text-anchor="start">QKV</text>
 <rect x="181.000" y="80.000" width="30.000" height="22.00" rx="4.00" fill="#08b697" stroke="none" stroke-width="1.6"/>
@@ -21,207 +21,220 @@
 <text x="1195.00" y="99.00" font-size="21" font-weight="400" fill="#192331" text-anchor="start">Host 交接等待（計入閒置）</text>
 <rect x="32.000" y="124.000" width="1656.000" height="1.50" rx="0.00" fill="#d7dfe8" stroke="none" stroke-width="1.6"/>
 <text x="32.00" y="168.00" font-size="32" font-weight="700" fill="#192331" text-anchor="start">Qwen3-30B</text>
-<text x="360.00" y="167.00" font-size="22" font-weight="700" fill="#506073" text-anchor="start">A0 · 1 組 head</text>
-<text x="518.00" y="167.00" font-size="21" font-weight="400" fill="#007763" text-anchor="start">Attention 共 10.58 ms</text>
-<text x="763.00" y="167.00" font-size="21" font-weight="400" fill="#695092" text-anchor="start">交接共 2.40 ms</text>
-<text x="946.00" y="167.00" font-size="21" font-weight="400" fill="#506073" text-anchor="start">FFN 重疊 4.99 / 4.28 ms</text>
-<text x="1688.00" y="168.00" font-size="24" font-weight="700" fill="#164e89" text-anchor="end">A1 每步省下 3.60 ms   (−4.9%)</text>
+<text x="360.00" y="167.00" font-size="22" font-weight="700" fill="#506073" text-anchor="start">A0 · 2 組 head</text>
+<text x="518.00" y="167.00" font-size="21" font-weight="400" fill="#007763" text-anchor="start">Attention 共 12.56 ms</text>
+<text x="763.00" y="167.00" font-size="21" font-weight="400" fill="#695092" text-anchor="start">交接共 0.53 ms</text>
+<text x="946.00" y="167.00" font-size="21" font-weight="400" fill="#506073" text-anchor="start">FFN 重疊 4.17 / 3.60 ms</text>
+<text x="1688.00" y="168.00" font-size="24" font-weight="700" fill="#164e89" text-anchor="end">A1 每步省下 3.90 ms   (−5.1%)</text>
 <text x="32.00" y="258.00" font-size="33" font-weight="700" fill="#192331" text-anchor="start">A0</text>
-<text x="32.00" y="295.00" font-size="24" font-weight="400" fill="#192331" text-anchor="start">73.24 ms</text>
+<text x="32.00" y="295.00" font-size="24" font-weight="400" fill="#192331" text-anchor="start">76.71 ms</text>
 <text x="213.00" y="250.50" font-size="24" font-weight="400" fill="#192331" text-anchor="end">Host</text>
-<g><title>閒置 · 7.3160 ms</title>
-<rect x="236.000" y="219.000" width="120.662" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<g><title>閒置 · 5.9166 ms</title>
+<rect x="236.000" y="219.000" width="93.170" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Host 交接等待（計入閒置） · 2.4000 ms</title>
-<rect x="356.662" y="219.000" width="39.583" height="47.00" rx="4.00" fill="url(#wait)" stroke="white" stroke-width="1.6"/>
+<g><title>Host 交接等待（計入閒置） · 0.4962 ms</title>
+<rect x="329.170" y="219.000" width="7.814" height="47.00" rx="3.91" fill="url(#wait)" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Attention · 10.5777 ms</title>
-<rect x="396.245" y="219.000" width="174.458" height="47.00" rx="4.00" fill="#08b697" stroke="white" stroke-width="1.6"/>
-<text x="483.47" y="250.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">10.58</text>
+<g><title>Attention · 4.8466 ms</title>
+<rect x="336.984" y="219.000" width="76.322" height="47.00" rx="4.00" fill="#08b697" stroke="white" stroke-width="1.6"/>
+<text x="375.15" y="250.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">4.85</text>
 </g>
-<g><title>閒置 · 6.7350 ms</title>
-<rect x="570.703" y="219.000" width="111.080" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<g><title>Host 交接等待（計入閒置） · 0.0314 ms</title>
+<rect x="413.306" y="219.000" width="0.495" height="47.00" rx="0.25" fill="url(#wait)" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Expert FFN · 5.0290 ms</title>
-<rect x="681.783" y="219.000" width="82.943" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
-<text x="723.25" y="250.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">5.03</text>
+<g><title>Attention · 7.7102 ms</title>
+<rect x="413.801" y="219.000" width="121.415" height="47.00" rx="4.00" fill="#08b697" stroke="white" stroke-width="1.6"/>
+<text x="474.51" y="250.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">7.71</text>
 </g>
-<g><title>閒置 · 36.6868 ms</title>
-<rect x="764.726" y="219.000" width="605.075" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
-<text x="1067.26" y="250.50" font-size="23" font-weight="400" fill="#506073" text-anchor="middle">idle</text>
+<g><title>閒置 · 6.8035 ms</title>
+<rect x="535.216" y="219.000" width="107.138" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Host 其他工作 · 4.4988 ms</title>
-<rect x="1369.802" y="219.000" width="74.198" height="47.00" rx="4.00" fill="#526071" stroke="white" stroke-width="1.6"/>
-<text x="1406.90" y="250.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">4.50</text>
+<g><title>Expert FFN · 8.1287 ms</title>
+<rect x="642.354" y="219.000" width="128.006" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
+<text x="706.36" y="250.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">8.13</text>
 </g>
-<text x="1460.00" y="250.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 53.14 ms (72.5%)</text>
+<g><title>閒置 · 36.8177 ms</title>
+<rect x="770.360" y="219.000" width="579.782" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<text x="1060.25" y="250.50" font-size="23" font-weight="400" fill="#506073" text-anchor="middle">idle</text>
+</g>
+<g><title>Host 其他工作 · 5.9603 ms</title>
+<rect x="1350.141" y="219.000" width="93.859" height="47.00" rx="4.00" fill="#526071" stroke="white" stroke-width="1.6"/>
+<text x="1397.07" y="250.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">5.96</text>
+</g>
+<text x="1460.00" y="250.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 50.07 ms (65.3%)</text>
 <text x="213.00" y="300.50" font-size="24" font-weight="400" fill="#192331" text-anchor="end">Flash</text>
-<g><title>QKV · 7.3160 ms</title>
-<rect x="236.000" y="269.000" width="120.662" height="47.00" rx="4.00" fill="#ff813a" stroke="white" stroke-width="1.6"/>
-<text x="296.33" y="300.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">7.32</text>
+<g><title>QKV · 11.2594 ms</title>
+<rect x="236.000" y="269.000" width="177.306" height="47.00" rx="4.00" fill="#ff813a" stroke="white" stroke-width="1.6"/>
+<text x="324.65" y="300.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">11.26</text>
 </g>
-<g><title>閒置 · 12.9777 ms</title>
-<rect x="356.662" y="269.000" width="214.041" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
-<text x="463.68" y="300.50" font-size="23" font-weight="400" fill="#506073" text-anchor="middle">idle</text>
+<g><title>閒置 · 7.7416 ms</title>
+<rect x="413.306" y="269.000" width="121.910" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Wₒ · 6.7350 ms</title>
-<rect x="570.703" y="269.000" width="111.080" height="47.00" rx="4.00" fill="#ab4016" stroke="white" stroke-width="1.6"/>
-<text x="626.24" y="300.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">6.73</text>
+<g><title>Wₒ · 6.8035 ms</title>
+<rect x="535.216" y="269.000" width="107.138" height="47.00" rx="4.00" fill="#ab4016" stroke="white" stroke-width="1.6"/>
+<text x="588.78" y="300.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">6.80</text>
 </g>
-<g><title>閒置 · 0.0371 ms</title>
-<rect x="681.783" y="269.000" width="0.612" height="47.00" rx="0.31" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<g><title>閒置 · 3.9606 ms</title>
+<rect x="642.354" y="269.000" width="62.368" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Expert FFN · 41.6787 ms</title>
-<rect x="682.395" y="269.000" width="687.407" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
-<text x="1026.10" y="300.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">41.68</text>
+<g><title>Expert FFN · 40.9858 ms</title>
+<rect x="704.722" y="269.000" width="645.419" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
+<text x="1027.43" y="300.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">40.99</text>
 </g>
-<g><title>閒置 · 4.4988 ms</title>
-<rect x="1369.802" y="269.000" width="74.198" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<g><title>閒置 · 5.9603 ms</title>
+<rect x="1350.141" y="269.000" width="93.859" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
 </g>
-<text x="1460.00" y="300.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 17.51 ms (23.9%)</text>
+<text x="1460.00" y="300.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 17.66 ms (23.0%)</text>
 <text x="32.00" y="402.00" font-size="33" font-weight="700" fill="#192331" text-anchor="start">A1</text>
-<text x="32.00" y="439.00" font-size="24" font-weight="400" fill="#192331" text-anchor="start">69.65 ms</text>
+<text x="32.00" y="439.00" font-size="24" font-weight="400" fill="#192331" text-anchor="start">72.81 ms</text>
 <text x="213.00" y="394.50" font-size="24" font-weight="400" fill="#192331" text-anchor="end">Host</text>
-<g><title>QKV · 6.1895 ms</title>
-<rect x="236.000" y="363.000" width="102.083" height="47.00" rx="4.00" fill="#ff813a" stroke="white" stroke-width="1.6"/>
-<text x="287.04" y="394.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">6.19</text>
+<g><title>QKV · 5.4033 ms</title>
+<rect x="236.000" y="363.000" width="85.088" height="47.00" rx="4.00" fill="#ff813a" stroke="white" stroke-width="1.6"/>
+<text x="278.54" y="394.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">5.40</text>
 </g>
 <g><title>Attention · 10.5777 ms</title>
-<rect x="338.083" y="363.000" width="174.458" height="47.00" rx="4.00" fill="#08b697" stroke="white" stroke-width="1.6"/>
-<text x="425.31" y="394.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">10.58</text>
+<rect x="321.088" y="363.000" width="166.571" height="47.00" rx="4.00" fill="#08b697" stroke="white" stroke-width="1.6"/>
+<text x="404.37" y="394.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">10.58</text>
 </g>
-<g><title>Wₒ · 4.9516 ms</title>
-<rect x="512.542" y="363.000" width="81.667" height="47.00" rx="4.00" fill="#ab4016" stroke="white" stroke-width="1.6"/>
-<text x="553.38" y="394.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">4.95</text>
+<g><title>Wₒ · 4.1710 ms</title>
+<rect x="487.659" y="363.000" width="65.682" height="47.00" rx="4.00" fill="#ab4016" stroke="white" stroke-width="1.6"/>
+<text x="520.50" y="393.15" font-size="19" font-weight="700" fill="#fff" text-anchor="middle">4.17</text>
 </g>
-<g><title>Expert FFN · 4.3143 ms</title>
-<rect x="594.208" y="363.000" width="71.155" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
-<text x="629.79" y="394.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">4.31</text>
+<g><title>Expert FFN · 7.6462 ms</title>
+<rect x="553.341" y="363.000" width="120.407" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
+<text x="613.54" y="394.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">7.65</text>
 </g>
-<g><title>閒置 · 39.1140 ms</title>
-<rect x="665.364" y="363.000" width="645.106" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
-<text x="987.92" y="394.50" font-size="23" font-weight="400" fill="#506073" text-anchor="middle">idle</text>
+<g><title>閒置 · 39.0520 ms</title>
+<rect x="673.748" y="363.000" width="614.966" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<text x="981.23" y="394.50" font-size="23" font-weight="400" fill="#506073" text-anchor="middle">idle</text>
 </g>
-<g><title>Host 其他工作 · 4.4988 ms</title>
-<rect x="1310.470" y="363.000" width="74.198" height="47.00" rx="4.00" fill="#526071" stroke="white" stroke-width="1.6"/>
-<text x="1347.57" y="394.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">4.50</text>
+<g><title>Host 其他工作 · 5.9603 ms</title>
+<rect x="1288.715" y="363.000" width="93.859" height="47.00" rx="4.00" fill="#526071" stroke="white" stroke-width="1.6"/>
+<text x="1335.64" y="394.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">5.96</text>
 </g>
-<text x="1400.67" y="394.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 39.11 ms (56.2%)</text>
+<text x="1398.57" y="394.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 39.05 ms (53.6%)</text>
 <text x="213.00" y="444.50" font-size="24" font-weight="400" fill="#192331" text-anchor="end">Flash</text>
-<g><title>閒置 · 21.7531 ms</title>
-<rect x="236.000" y="413.000" width="358.774" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
-<text x="415.39" y="444.50" font-size="23" font-weight="400" fill="#506073" text-anchor="middle">idle</text>
+<g><title>閒置 · 24.1976 ms</title>
+<rect x="236.000" y="413.000" width="381.049" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<text x="426.52" y="444.50" font-size="23" font-weight="400" fill="#506073" text-anchor="middle">idle</text>
 </g>
-<g><title>Expert FFN · 43.3940 ms</title>
-<rect x="594.774" y="413.000" width="715.696" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
-<text x="952.62" y="444.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">43.39</text>
+<g><title>Expert FFN · 42.6526 ms</title>
+<rect x="617.049" y="413.000" width="671.666" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
+<text x="952.88" y="444.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">42.65</text>
 </g>
-<g><title>閒置 · 4.4988 ms</title>
-<rect x="1310.470" y="413.000" width="74.198" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<g><title>閒置 · 5.9603 ms</title>
+<rect x="1288.715" y="413.000" width="93.859" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
 </g>
-<text x="1400.67" y="444.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 26.25 ms (37.7%)</text>
+<text x="1398.57" y="444.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 30.16 ms (41.4%)</text>
 <rect x="32.000" y="479.000" width="1656.000" height="1.50" rx="0.00" fill="#d7dfe8" stroke="none" stroke-width="1.6"/>
 <text x="32.00" y="523.00" font-size="32" font-weight="700" fill="#192331" text-anchor="start">DeepSeek-V2-Lite</text>
-<text x="360.00" y="522.00" font-size="22" font-weight="700" fill="#506073" text-anchor="start">A0 · 1 組 head</text>
-<text x="518.00" y="522.00" font-size="21" font-weight="400" fill="#007763" text-anchor="start">Attention 共 7.83 ms</text>
-<text x="763.00" y="522.00" font-size="21" font-weight="400" fill="#695092" text-anchor="start">交接共 1.35 ms</text>
-<text x="946.00" y="522.00" font-size="21" font-weight="400" fill="#506073" text-anchor="start">FFN 重疊 10.66 / 10.64 ms</text>
-<text x="1688.00" y="523.00" font-size="24" font-weight="700" fill="#164e89" text-anchor="end">A1 每步省下 3.09 ms   (−8.6%)</text>
+<text x="360.00" y="522.00" font-size="22" font-weight="700" fill="#506073" text-anchor="start">A0 · 2 組 head</text>
+<text x="518.00" y="522.00" font-size="21" font-weight="400" fill="#007763" text-anchor="start">Attention 共 9.00 ms</text>
+<text x="763.00" y="522.00" font-size="21" font-weight="400" fill="#695092" text-anchor="start">交接共 0.29 ms</text>
+<text x="946.00" y="522.00" font-size="21" font-weight="400" fill="#506073" text-anchor="start">FFN 重疊 8.91 / 8.86 ms</text>
+<text x="1688.00" y="523.00" font-size="24" font-weight="700" fill="#164e89" text-anchor="end">A1 每步省下 3.48 ms   (−9.2%)</text>
 <text x="32.00" y="613.00" font-size="33" font-weight="700" fill="#192331" text-anchor="start">A0</text>
-<text x="32.00" y="650.00" font-size="24" font-weight="400" fill="#192331" text-anchor="start">35.94 ms</text>
+<text x="32.00" y="650.00" font-size="24" font-weight="400" fill="#192331" text-anchor="start">37.88 ms</text>
 <text x="213.00" y="605.50" font-size="24" font-weight="400" fill="#192331" text-anchor="end">Host</text>
-<g><title>閒置 · 3.3047 ms</title>
-<rect x="236.000" y="574.000" width="54.504" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<g><title>閒置 · 3.0887 ms</title>
+<rect x="236.000" y="574.000" width="48.639" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Host 交接等待（計入閒置） · 1.3500 ms</title>
-<rect x="290.504" y="574.000" width="22.266" height="47.00" rx="4.00" fill="url(#wait)" stroke="white" stroke-width="1.6"/>
+<g><title>Host 交接等待（計入閒置） · 0.2672 ms</title>
+<rect x="284.639" y="574.000" width="4.207" height="47.00" rx="2.10" fill="url(#wait)" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Attention · 7.8274 ms</title>
-<rect x="312.770" y="574.000" width="129.098" height="47.00" rx="4.00" fill="#08b697" stroke="white" stroke-width="1.6"/>
-<text x="377.32" y="605.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">7.83</text>
+<g><title>Attention · 2.2072 ms</title>
+<rect x="288.846" y="574.000" width="34.758" height="47.00" rx="4.00" fill="#08b697" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>閒置 · 2.4920 ms</title>
-<rect x="441.868" y="574.000" width="41.100" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<g><title>Host 交接等待（計入閒置） · 0.0185 ms</title>
+<rect x="323.604" y="574.000" width="0.291" height="47.00" rx="0.15" fill="url(#wait)" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Expert FFN · 12.8166 ms</title>
-<rect x="482.968" y="574.000" width="211.384" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
-<text x="588.66" y="605.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">12.82</text>
+<g><title>Attention · 6.7973 ms</title>
+<rect x="323.895" y="574.000" width="107.039" height="47.00" rx="4.00" fill="#08b697" stroke="white" stroke-width="1.6"/>
+<text x="377.41" y="605.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">6.80</text>
 </g>
-<g><title>閒置 · 4.5317 ms</title>
-<rect x="694.352" y="574.000" width="74.741" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<g><title>閒置 · 2.5304 ms</title>
+<rect x="430.934" y="574.000" width="39.847" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Host 其他工作 · 3.6130 ms</title>
-<rect x="769.093" y="574.000" width="59.590" height="47.00" rx="4.00" fill="#526071" stroke="white" stroke-width="1.6"/>
-<text x="798.89" y="604.15" font-size="19" font-weight="700" fill="#fff" text-anchor="middle">3.61</text>
+<g><title>Expert FFN · 12.6439 ms</title>
+<rect x="470.781" y="574.000" width="199.107" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
+<text x="570.34" y="605.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">12.64</text>
 </g>
-<text x="844.68" y="605.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 11.68 ms (32.5%)</text>
+<g><title>閒置 · 6.3249 ms</title>
+<rect x="669.889" y="574.000" width="99.601" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+</g>
+<g><title>Host 其他工作 · 3.9973 ms</title>
+<rect x="769.489" y="574.000" width="62.947" height="47.00" rx="4.00" fill="#526071" stroke="white" stroke-width="1.6"/>
+<text x="800.96" y="604.15" font-size="19" font-weight="700" fill="#fff" text-anchor="middle">4.00</text>
+</g>
+<path d="M306.22 573 L306.22 568 L306.22 560" stroke="#007763" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+<text x="306.22" y="555.00" font-size="20" font-weight="700" fill="#007763" text-anchor="middle">2.21</text>
+<text x="848.44" y="605.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 12.23 ms (32.3%)</text>
 <text x="213.00" y="655.50" font-size="24" font-weight="400" fill="#192331" text-anchor="end">Flash</text>
-<g><title>QKV · 3.3047 ms</title>
-<rect x="236.000" y="624.000" width="54.504" height="47.00" rx="4.00" fill="#ff813a" stroke="white" stroke-width="1.6"/>
-<text x="263.25" y="654.15" font-size="19" font-weight="700" fill="#192331" text-anchor="middle">3.30</text>
+<g><title>QKV · 5.5631 ms</title>
+<rect x="236.000" y="624.000" width="87.604" height="47.00" rx="4.00" fill="#ff813a" stroke="white" stroke-width="1.6"/>
+<text x="279.80" y="655.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">5.56</text>
 </g>
-<g><title>閒置 · 9.1774 ms</title>
-<rect x="290.504" y="624.000" width="151.363" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
-<text x="366.19" y="655.50" font-size="23" font-weight="400" fill="#506073" text-anchor="middle">idle</text>
+<g><title>閒置 · 6.8158 ms</title>
+<rect x="323.604" y="624.000" width="107.330" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Wₒ · 2.4920 ms</title>
-<rect x="441.868" y="624.000" width="41.100" height="47.00" rx="4.00" fill="#ab4016" stroke="white" stroke-width="1.6"/>
-<text x="462.42" y="653.10" font-size="16" font-weight="700" fill="#fff" text-anchor="middle">2.49</text>
+<g><title>Wₒ · 2.5304 ms</title>
+<rect x="430.934" y="624.000" width="39.847" height="47.00" rx="4.00" fill="#ab4016" stroke="white" stroke-width="1.6"/>
+<text x="450.86" y="653.10" font-size="16" font-weight="700" fill="#fff" text-anchor="middle">2.53</text>
 </g>
-<g><title>閒置 · 2.1565 ms</title>
-<rect x="482.968" y="624.000" width="35.566" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<g><title>閒置 · 3.7293 ms</title>
+<rect x="470.781" y="624.000" width="58.726" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Expert FFN · 15.1918 ms</title>
-<rect x="518.534" y="624.000" width="250.559" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
-<text x="643.81" y="655.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">15.19</text>
+<g><title>Expert FFN · 15.2395 ms</title>
+<rect x="529.508" y="624.000" width="239.982" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
+<text x="649.50" y="655.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">15.24</text>
 </g>
-<g><title>閒置 · 3.6130 ms</title>
-<rect x="769.093" y="624.000" width="59.590" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<g><title>閒置 · 3.9973 ms</title>
+<rect x="769.489" y="624.000" width="62.947" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
 </g>
-<text x="844.68" y="655.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 14.95 ms (41.6%)</text>
+<text x="848.44" y="655.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 14.54 ms (38.4%)</text>
 <text x="32.00" y="757.00" font-size="33" font-weight="700" fill="#192331" text-anchor="start">A1</text>
-<text x="32.00" y="794.00" font-size="24" font-weight="400" fill="#192331" text-anchor="start">32.84 ms</text>
+<text x="32.00" y="794.00" font-size="24" font-weight="400" fill="#192331" text-anchor="start">34.39 ms</text>
 <text x="213.00" y="749.50" font-size="24" font-weight="400" fill="#192331" text-anchor="end">Host</text>
-<g><title>QKV · 2.4806 ms</title>
-<rect x="236.000" y="718.000" width="40.913" height="47.00" rx="4.00" fill="#ff813a" stroke="white" stroke-width="1.6"/>
+<g><title>QKV · 2.1455 ms</title>
+<rect x="236.000" y="718.000" width="33.785" height="47.00" rx="4.00" fill="#ff813a" stroke="white" stroke-width="1.6"/>
 </g>
 <g><title>Attention · 7.8274 ms</title>
-<rect x="276.913" y="718.000" width="129.098" height="47.00" rx="4.00" fill="#08b697" stroke="white" stroke-width="1.6"/>
-<text x="341.46" y="749.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">7.83</text>
+<rect x="269.785" y="718.000" width="123.262" height="47.00" rx="4.00" fill="#08b697" stroke="white" stroke-width="1.6"/>
+<text x="331.42" y="749.90" font-size="24" font-weight="700" fill="#192331" text-anchor="middle">7.83</text>
 </g>
-<g><title>Wₒ · 1.3926 ms</title>
-<rect x="406.011" y="718.000" width="22.969" height="47.00" rx="4.00" fill="#ab4016" stroke="white" stroke-width="1.6"/>
+<g><title>Wₒ · 1.1580 ms</title>
+<rect x="393.047" y="718.000" width="18.236" height="47.00" rx="4.00" fill="#ab4016" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Expert FFN · 12.5517 ms</title>
-<rect x="428.980" y="718.000" width="207.016" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
-<text x="532.49" y="749.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">12.55</text>
+<g><title>Expert FFN · 12.4678 ms</title>
+<rect x="411.283" y="718.000" width="196.336" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
+<text x="509.45" y="749.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">12.47</text>
 </g>
-<g><title>閒置 · 4.9778 ms</title>
-<rect x="635.995" y="718.000" width="82.098" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<g><title>閒置 · 6.7946 ms</title>
+<rect x="607.619" y="718.000" width="106.997" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
 </g>
-<g><title>Host 其他工作 · 3.6130 ms</title>
-<rect x="718.094" y="718.000" width="59.590" height="47.00" rx="4.00" fill="#526071" stroke="white" stroke-width="1.6"/>
-<text x="747.89" y="748.15" font-size="19" font-weight="700" fill="#fff" text-anchor="middle">3.61</text>
+<g><title>Host 其他工作 · 3.9973 ms</title>
+<rect x="714.616" y="718.000" width="62.947" height="47.00" rx="4.00" fill="#526071" stroke="white" stroke-width="1.6"/>
+<text x="746.09" y="748.15" font-size="19" font-weight="700" fill="#fff" text-anchor="middle">4.00</text>
 </g>
-<path d="M256.46 717 L256.46 712 L256.46 704" stroke="#a44004" stroke-width="1.6" stroke-linecap="round" fill="none"/>
-<text x="256.46" y="699.00" font-size="20" font-weight="700" fill="#a44004" text-anchor="middle">2.48</text>
-<path d="M417.50 717 L417.50 712 L417.50 704" stroke="#9f360f" stroke-width="1.6" stroke-linecap="round" fill="none"/>
-<text x="417.50" y="699.00" font-size="20" font-weight="700" fill="#9f360f" text-anchor="middle">1.39</text>
-<text x="793.68" y="749.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 4.98 ms (15.2%)</text>
+<path d="M252.89 717 L252.89 712 L252.89 704" stroke="#a44004" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+<text x="252.89" y="699.00" font-size="20" font-weight="700" fill="#a44004" text-anchor="middle">2.15</text>
+<path d="M402.16 717 L402.16 712 L402.16 704" stroke="#9f360f" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+<text x="402.16" y="699.00" font-size="20" font-weight="700" fill="#9f360f" text-anchor="middle">1.16</text>
+<text x="793.56" y="749.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 6.79 ms (19.8%)</text>
 <text x="213.00" y="799.50" font-size="24" font-weight="400" fill="#192331" text-anchor="end">Flash</text>
-<g><title>閒置 · 13.6097 ms</title>
-<rect x="236.000" y="768.000" width="224.464" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
-<text x="348.23" y="799.50" font-size="23" font-weight="400" fill="#506073" text-anchor="middle">idle</text>
+<g><title>閒置 · 14.7345 ms</title>
+<rect x="236.000" y="768.000" width="232.029" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<text x="352.01" y="799.50" font-size="23" font-weight="400" fill="#506073" text-anchor="middle">idle</text>
 </g>
-<g><title>Expert FFN · 15.6206 ms</title>
-<rect x="460.464" y="768.000" width="257.630" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
-<text x="589.28" y="799.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">15.62</text>
+<g><title>Expert FFN · 15.6589 ms</title>
+<rect x="468.029" y="768.000" width="246.586" height="47.00" rx="4.00" fill="#2173ce" stroke="white" stroke-width="1.6"/>
+<text x="591.32" y="799.90" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">15.66</text>
 </g>
-<g><title>閒置 · 3.6130 ms</title>
-<rect x="718.094" y="768.000" width="59.590" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
+<g><title>閒置 · 3.9973 ms</title>
+<rect x="714.616" y="768.000" width="62.947" height="47.00" rx="4.00" fill="#e1e6ed" stroke="white" stroke-width="1.6"/>
 </g>
-<text x="793.68" y="799.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 17.22 ms (52.4%)</text>
+<text x="793.56" y="799.50" font-size="21" font-weight="400" fill="#506073" text-anchor="start">閒置 18.73 ms (54.5%)</text>
 <rect x="32.000" y="836.000" width="1656.000" height="1.50" rx="0.00" fill="#d7dfe8" stroke="none" stroke-width="1.6"/>
-<text x="32.00" y="872.00" font-size="20" font-weight="400" fill="#506073" text-anchor="start">各層依工作類型彙總。A0 的綠色依是否與 QKV 重疊分段，紫色斜線為 Host 等待。藍色相疊處為並行 FFN，標題依 A0 / A1 順序列出重疊時間。</text>
-<text x="32.00" y="903.00" font-size="20" font-weight="400" fill="#506073" text-anchor="start">每個模型取三筆請求的平均，每筆重播 1,023 步。Host attention 依 KV 長度採用 CPU 實測值並校正分組成本。每步總時間為估算，不含 prefill 與補讀。</text>
+<text x="32.00" y="872.00" font-size="20" font-weight="400" fill="#506073" text-anchor="start">各層依工作類型彙總。綠色依是否與 QKV 重疊分段，紫色斜線為 Host 交接等待。兩排藍色相疊處是並行 FFN，標題依 A0 / A1 順序列出重疊時間。</text>
+<text x="32.00" y="903.00" font-size="20" font-weight="400" fill="#506073" text-anchor="start">以 CPU 和虛擬機分段實測，按路由重播每題 1,023 步，取三題平均。Flash 用模擬指令計時。每步估計不含 prefill 和補讀，兩排共用同一時間軸。</text>
 </svg>

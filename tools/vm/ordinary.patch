@@ -1,0 +1,118 @@
+--- a/conv_ftl.c
++++ b/conv_ftl.c
+@@ -17,8 +17,7 @@
+ /* AiF Table 2 uses decimal GB/s for PCIe, ONFI, and per-chip throughput. */
+ #define AIF_PCIE_BANDWIDTH_BYTES_S 8000000000ULL
+ #define AIF_ONFI_BANDWIDTH_BYTES_S 2000000000ULL
+-#define AIF_CHIP_BANDWIDTH_BYTES_S 6400000000ULL
+-#define AIF_CR_READ_LATENCY_NS 9700ULL
++#define AIF_CHIP_BANDWIDTH_BYTES_S 1600000000ULL
+ 
+ struct aif_delay_model {
+ 	uint64_t input_pcie_ns;
+@@ -1148,8 +1147,7 @@
+ 	for (chip_id = 0; chip_id < chip_count; chip_id++) {
+ 		const struct aif_chip_layout *chip = &layout->chips[chip_id];
+ 		uint64_t input_service_ns;
+-		uint64_t max_plane_pages = 0;
+-		uint64_t plane_read_ns;
++		uint64_t plane_read_ns = 0;
+ 		uint64_t chip_bandwidth_ns;
+ 		uint64_t chip_compute_ns;
+ 		uint32_t plane;
+@@ -1169,9 +1167,7 @@
+ 		latest_input_ready = max(latest_input_ready, input_ready[chip_id]);
+ 
+ 		for (plane = 0; plane < AIF_MAX_PLANES_PER_CHIP; plane++)
+-			max_plane_pages = max(max_plane_pages, chip->plane_page_count[plane]);
+-
+-		plane_read_ns = max_plane_pages * AIF_CR_READ_LATENCY_NS;
++			plane_read_ns = max(plane_read_ns, chip->plane_read_ns[plane]);
+ 		chip_bandwidth_ns = aif_bytes_to_ns(chip->page_count * layout->page_size,
+ 							 AIF_CHIP_BANDWIDTH_BYTES_S);
+ 		chip_compute_ns = max(plane_read_ns, chip_bandwidth_ns);
+@@ -1410,7 +1406,6 @@
+ 	uint64_t part_reserved_count[SSD_PARTITIONS] = { 0 };
+ 	uint64_t part_pages[SSD_PARTITIONS] = { 0 };
+ 	uint64_t pages_per_chip_block;
+-	uint64_t lsb_pages_per_plane;
+ 	uint64_t row_base;
+ 	uint64_t row_remainder;
+ 	uint32_t global_channels;
+@@ -1454,9 +1449,9 @@
+ 	if (((start_lpn + page_count - 1) / nr_parts) >= spp->tt_pgs)
+ 		return false;
+ 
+-	lsb_pages_per_plane = aif_div_round_up_u64(spp->pgs_per_blk, CELL_MODE_TLC);
+-	pages_per_chip_block = lsb_pages_per_plane * spp->pls_per_lun;
+-	if (lsb_pages_per_plane == 0 || pages_per_chip_block == 0)
++	/* Use the full TLC address space. Each page pays its independent read latency. */
++	pages_per_chip_block = spp->pgs_per_blk * spp->pls_per_lun;
++	if (pages_per_chip_block == 0)
+ 		return false;
+ 
+ 	memset(layout, 0, sizeof(*layout));
+@@ -1567,7 +1562,7 @@
+ 									 pages_per_chip_block);
+ 				uint64_t page_in_block = chip_page_idx % pages_per_chip_block;
+ 				uint32_t plane = page_in_block % spp->pls_per_lun;
+-				uint32_t lsb_index = div64_u64(page_in_block, spp->pls_per_lun);
++				uint32_t page_index = div64_u64(page_in_block, spp->pls_per_lun);
+ 				uint64_t local_lpn = div64_u64(next_global_lpn, nr_parts);
+ 				struct ppa old_ppa = get_maptbl_ent(conv_ftl, local_lpn);
+ 				struct ppa new_ppa = { .ppa = 0 };
+@@ -1580,7 +1575,7 @@
+ 				new_ppa.g.lun = lun;
+ 				new_ppa.g.pl = plane;
+ 				new_ppa.g.blk = part_blocks[part_idx][block_seq];
+-				new_ppa.g.pg = lsb_index * CELL_MODE_TLC;
++				new_ppa.g.pg = page_index;
+ 				if (!valid_ppa(conv_ftl, &new_ppa))
+ 					goto out;
+ 
+@@ -1604,6 +1599,7 @@
+ 				}
+ 
+ 				chip->plane_page_count[plane]++;
++				chip->plane_read_ns[plane] += spp->pg_rd_lat[get_cell(conv_ftl->ssd, &new_ppa)];
+ 				if (chip->first_ppa == INVALID_PPA)
+ 					chip->first_ppa = new_ppa.ppa;
+ 				chip->last_ppa = new_ppa.ppa;
+@@ -1623,8 +1619,7 @@
+ 	}
+ 
+ 	layout->stripe_count = layout->max_pages_per_unit;
+-	success = layout->mapped_page_count == page_count &&
+-		  layout->lsb_page_count == page_count && layout->non_lsb_page_count == 0;
++	success = layout->mapped_page_count == page_count;
+ 
+ out:
+ 	if (!success && layout->mapped_page_count == 0) {
+@@ -2016,7 +2011,7 @@
+ 	resp->config_pcie_bytes_per_sec = AIF_PCIE_BANDWIDTH_BYTES_S;
+ 	resp->config_onfi_bytes_per_sec = AIF_ONFI_BANDWIDTH_BYTES_S;
+ 	resp->config_chip_bytes_per_sec = AIF_CHIP_BANDWIDTH_BYTES_S;
+-	resp->config_cr_read_ns = AIF_CR_READ_LATENCY_NS;
++	resp->config_cr_read_ns = 0;
+ 
+ 	if (conv_ftl->aif.layouts &&
+ 	    conv_ftl->aif.last_layout_slot < AIF_LAYOUT_MAX_TENSORS) {
+@@ -2083,7 +2078,7 @@
+ 				ppa.g.lun = lun;
+ 				for (plane = 0; plane < spp->pls_per_lun; plane++) {
+ 					ppa.g.pl = plane;
+-					for (pg = 0; pg < spp->pgs_per_blk; pg += CELL_MODE_TLC) {
++					for (pg = 0; pg < spp->pgs_per_blk; pg++) {
+ 						struct nand_page *page;
+ 						uint64_t lpn;
+ 
+--- a/conv_ftl.h
++++ b/conv_ftl.h
+@@ -74,6 +74,7 @@
+ 	uint64_t first_ppa;
+ 	uint64_t last_ppa;
+ 	uint64_t plane_page_count[AIF_MAX_PLANES_PER_CHIP];
++	uint64_t plane_read_ns[AIF_MAX_PLANES_PER_CHIP];
+ };
+ 
+ struct aif_tensor_layout {

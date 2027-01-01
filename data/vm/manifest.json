@@ -1,0 +1,16 @@
+{
+  "routes": "52226971cdb40386eca57b72f62d5b8fe9fcd14fed4f8c6fd86c7b118ea3d4c4",
+  "attention": "8e565e02f9467767c8373a499f6885fafbbbba69e2bf615a909f343cf3064f1b",
+  "nvmevirt_aif": "c01dbef3893eefcbace4dbad03ceee32a37b6048",
+  "patches": {
+    "full.patch": "bd7e439731b372b0ef5ce5a278543f4f63bab8c8524d98384fd48ff04b3e5766",
+    "ordinary.patch": "cdd7a84408d199a0aceabb4b2b4b3072ed834a59450385a1145a7cf47f9d3470"
+  },
+  "sha256": {
+    "cpu.csv.gz": "0d6c25f86daa2405f2311438bc429b9b9753ac473475f9d9c7a0395fdc5601fc",
+    "deepseek_minus.csv.gz": "bfb0872d66b41434dc993f4258819e6618010674e1fd0fcf124e0c05336c2115",
+    "deepseek_full.csv.gz": "0b06c8da36045169d638728f7fc97212bc017bc5f6c4a0ad3ecf612f324dc66f",
+    "qwen3_minus.csv.gz": "5ec0cf7b76b0381137e23c13b713d94abc4cfff20a65c773f9def64329c065d4",
+    "qwen3_full.csv.gz": "61f9cdb871496160620493229daa63621e6190124079c984e87fe85687c1a0d6"
+  }
+}

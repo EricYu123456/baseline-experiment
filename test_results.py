@@ -1,5 +1,6 @@
 """Regression and accounting checks. Requires only the Python standard library."""
 import csv
+import json
 from dataclasses import replace
 from pathlib import Path
 import tempfile
@@ -11,6 +12,7 @@ from aif_timing import PAGE, ceil_div, grouped_attention_schedule
 from host_attention import group_factors, measurements
 import paper_check
 import plot_timing as plot
+import vm_trace as vm
 from routing import DRAM, HERE, MIB, Request, models, parse_routes, place, q8
 
 
@@ -86,7 +88,7 @@ class BaselineTests(unittest.TestCase):
                               (1537, 1792, 1792, 768), (1793, 2047, 2048, 765)])
             for r, expected in zip(rows, averages):
                 self.assertAlmostEqual(r["host_g1_ms"], expected, places=6)
-            scenes = {r["scenario"]: r for r in self.results["a0_a1"] if r["model"] == m.name}
+            scenes = {r["scenario"]: r for r in self.results["analytical"] if r["model"] == m.name}
             self.assertEqual(scenes["AiF--"]["A0_head_groups"], best)
             self.assertEqual(scenes["full_AiF"]["A0_head_groups"], 1)
             for r in scenes.values():
@@ -126,7 +128,7 @@ class BaselineTests(unittest.TestCase):
 
     def test_trace_totals_and_time_accounting(self):
         rows = self.results["requests"]
-        self.assertEqual(len(rows), 12)
+        self.assertEqual(len(rows), 24)
         self.assertEqual(len(self.results["layers"]), 2 * 3 * (48 + 26))
         for r in rows:
             m = self.q if r["model"] == self.q.name else self.d
@@ -139,13 +141,22 @@ class BaselineTests(unittest.TestCase):
             self.assertAlmostEqual(100*sum(l["hot_calls"] for l in layers)/(1023*m.top_k*m.routed), r["hit_pct"])
             parts = ["qkv_attention", "wo", "moe", "dense", "other", "router_merge"]
             self.assertAlmostEqual(sum(r[k + "_ms"] for k in parts), r["tpot_ms"])
-            self.assertAlmostEqual(r["hot_shared_ms"] + r["cold_commands_ms"] + r["activation_ms"]
-                                   - r["overlap_ms"], r["moe_ms"])
+            self.assertAlmostEqual(r["host_ffn_ms"] + r["cold_commands_ms"] - r["overlap_ms"], r["moe_ms"])
+            self.assertGreaterEqual(r["host_ffn_ms"], r["hot_shared_ms"])
+            self.assertGreater(r["activation_ms"], 0)
+            cpu, = [c for c in self.results["host_cpu"] if c["prompt"] == r["prompt"] and c["model"] == m.name]
+            self.assertAlmostEqual(r["router_merge_ms"], cpu["router_ms"]+cpu["merge_ms"])
+            self.assertAlmostEqual(r["dense_ms"], cpu["dense_ms"])
+            self.assertAlmostEqual(r["other_ms"], cpu["other_ms"])
+            if r["arm"] == "A1":
+                self.assertAlmostEqual(r["qkv_ms"], cpu["qkv_ms"])
+                self.assertAlmostEqual(r["wo_ms"], cpu["wo_ms"])
+                self.assertEqual(r["handoff_ms"], 0)
             self.assertAlmostEqual(r["e2e_s"], r["ttft_s"] + r["topup_ms"]/1e3 + 1023*r["tpot_ms"]/1e3)
 
     def test_scenarios_and_files(self):
         for m in (self.q, self.d):
-            rows = {r["scenario"]: r for r in self.results["a0_a1"] if r["model"] == m.name}
+            rows = {r["scenario"]: r for r in self.results["analytical"] if r["model"] == m.name}
             base = rows["AiF--"]
             self.assertAlmostEqual(base["A0_ms"], min(base[f"A0_{g}_groups_ms"] for g in sim.GROUPS))
             self.assertAlmostEqual(rows["handoff0"]["A1_ms"], base["A1_ms"])
@@ -160,6 +171,50 @@ class BaselineTests(unittest.TestCase):
             for name in self.results:
                 file = name + ".csv"
                 self.assertEqual((Path(d) / file).read_text(), (HERE / "results" / file).read_text(), name)
+
+    def test_vm_profiles_and_selection(self):
+        out = self.results
+        meta = json.loads((HERE / "data/vm/manifest.json").read_text())
+        for name, digest in meta["patches"].items():
+            self.assertEqual(vm.digest(HERE / "tools/vm" / name), digest)
+        self.assertEqual(len(out["vm_runs"]), 12)
+        self.assertEqual(sum(row["gemv"] for row in out["vm_runs"]), 488736)
+        self.assertEqual(len(out["vm_gemv"]), 40)
+        self.assertEqual(len(out["vm_attention"]), 48)
+        self.assertEqual(len(out["vm_ffn"]), 32)
+        for r in out["vm_gemv"]:
+            self.assertEqual(r["samples"], 180)
+            self.assertLessEqual(r["p10_us"], r["median_us"])
+            self.assertLessEqual(r["median_us"], r["p90_us"])
+        for r in out["a0_a1"] + out["vm_boots"]:
+            g = r["A0_head_groups"]
+            self.assertAlmostEqual(r["A0_ms"], min(r[f"A0_{i}_groups_ms"] for i in sim.GROUPS))
+            self.assertAlmostEqual(r["A0_ms"], r[f"A0_{g}_groups_ms"])
+        for r in out["a0_a1"]:
+            m = self.q if r["model"] == self.q.name else self.d
+            g = r["A0_head_groups"]
+            self.assertAlmostEqual(r["A0_handoff_ms"], g * m.layers * r["handoff_us"] / 1000)
+            taps = [p for p in out["vm_attention"] if p["model"] == m.name and
+                    p["scenario"] == r["scenario"] and p["groups"] == g]
+            self.assertEqual(len(taps), 4)
+            for k in ("wo", "qkv", "attention", "handoff", "qkv_attention_overlap", "qkv_handoff_overlap"):
+                expected = sum(p[k+"_ms"]*(255 if p["padded_kv"] == 2048 else 256) for p in taps)/1023
+                self.assertAlmostEqual(r["A0_"+k+"_ms"], expected)
+        for r in out["vm_ffn"]:
+            self.assertAlmostEqual(r["saved_us"], r["host_only_us"]+r["cold_only_us"]-r["concurrent_us"])
+            self.assertAlmostEqual(r["concurrent_us"], r["host_ffn_us"]+r["commands_us"]-r["overlap_us"])
+            if r["cold"] == 0:
+                self.assertEqual(r["cold_only_us"], 0)
+                self.assertEqual(r["overlap_us"], 0)
+
+    def test_measured_timeline(self):
+        # Group two is ready while the host is still working on group one.
+        p = vm.timeline(2, 16000, [100, 2000, 3000, 9000, 2200, 7000, 9500, 13000])
+        self.assertEqual(p, vm.Pipeline(16, 7, 1.5, 9.5, 3, 1, 4, 6.7))
+        with self.assertRaisesRegex(ValueError, "non-causal"):
+            vm.timeline(1, 2000, [0, 1000, 800, 1500])
+        with self.assertRaisesRegex(ValueError, "non-causal"):
+            vm.timeline(2, 16000, [100, 2000, 3000, 9000, 2200, 7000, 8100, 13000])
 
     def test_decode_figures(self):
         rows = plot.breakdowns()

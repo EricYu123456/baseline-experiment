@@ -48,6 +48,8 @@ class Step:
     context: int
     padded: int
     core_us: float
+    qkv_ns: int
+    wo_ns: int
     layers_us: dict  # group count -> time of all heads for each layer, without QKV or W_O
 
 
@@ -75,13 +77,14 @@ def measurements(m, reqs, data=DATA):
                 n = padded_kv(context)
                 scale = {g: factors[req.name, n, g] for g in GROUPS}
                 times = {g: [] for g in GROUPS}
-                core_ns = 0
+                core_ns = qkv_ns = wo_ns = 0
                 for layer in range(m.layers):
                     row = next(reader, [])
                     if (len(row) != len(HEADER) or row[:2] != [m.key, req.name]
                             or tuple(map(int, row[2:5])) != (step, layer, n)):
                         raise ValueError(f"unexpected attention row at {m.key}/{req.name}/{step}/{layer}")
-                    # Ignore the final CPU QKV and W_O columns. Each arm prices these separately.
+                    qkv_ns += int(row[-2])
+                    wo_ns += int(row[-1])
                     core, *aux = map(int, row[5:-2])
                     if core <= 0 or min(aux) < 0:
                         raise ValueError("invalid operator duration")
@@ -89,7 +92,7 @@ def measurements(m, reqs, data=DATA):
                     extra = sum(aux)
                     for g in GROUPS:
                         times[g].append((core * scale[g] + extra) / 1000)
-                steps.append(Step(context, n, core_ns / 1000, times))
+                steps.append(Step(context, n, core_ns / 1000, qkv_ns, wo_ns, times))
         if next(reader, None) is not None:
             raise ValueError("extra attention rows")
     return out

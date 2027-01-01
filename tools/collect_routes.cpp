@@ -16,6 +16,10 @@
 #include "attention/groups.hpp"
 #endif
 
+#ifdef SNAPSHOT_AIF
+#include "vm/snapshot.hpp"
+#endif
+
 constexpr int input = 1024, batch_size = 256;
 
 struct Capture {
@@ -23,6 +27,9 @@ struct Capture {
     std::vector<std::vector<uint8_t>> rows;
 
     static bool callback(ggml_tensor * t, bool ask, void * data) {
+#ifdef SNAPSHOT_AIF
+        if (snapshot::observe(t, ask, static_cast<Capture *>(data)->dense != 0)) return true;
+#endif
 #ifdef SAMPLE_ATTENTION
         if (t->op == GGML_OP_FLASH_ATTN_EXT && t->ne[2] == 1) {
             auto * c = static_cast<Capture *>(data);

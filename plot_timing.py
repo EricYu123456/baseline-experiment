@@ -6,11 +6,11 @@ import json
 from math import isclose
 from statistics import mean
 
-from a0_a1 import MAIN, SCENARIOS, reports
+from a0_a1 import MAIN, MEASURED, reports
 from routing import HERE, models
 
 PLOTS = {MAIN.name: ("aif_minus", "AiF−−"), "full_AiF": ("aif_full", "完整 AiF")}
-SCENES = tuple(s for s in SCENARIOS if s.name in PLOTS)
+SCENES = MEASURED
 
 
 def breakdown(m, scene, arm, records):
@@ -25,7 +25,7 @@ def breakdown(m, scene, arm, records):
     if not isclose(qkv + handoff + attn - ow - oa, avg("qkv_attention"), abs_tol=1e-8):
         raise ValueError("unbalanced QKV and attention stage")
     wo = avg("wo")
-    host = avg("hot_shared") + avg("activation")
+    host = avg("host_ffn")
     flash = avg("cold_commands")
     overlap = avg("overlap")
     other = avg("router_merge") + avg("dense") + avg("other")
@@ -173,7 +173,7 @@ def figure(rows, scene):
            '<rect width="8" height="8" fill="#eee9fa"/><rect width="3" height="8" fill="#9c8abd"/></pattern></defs>',
            rect(0, 0, W, H, "#fff", radius=0),
            text(32, 51, title, 36, bold=True),
-           text(W-32, 50, f"Q8_0   ·   EPYC 9354，12 核心   ·   模擬 DDR5 {scene.ddr_gbs:g} GB/s   ·   {n_in:,} in / {n_out:,} out   ·   ms/token",
+           text(W-32, 50, f"Q8_0   ·   EPYC 9354，12 核心   ·   QEMU + NVMeVirt-AiF   ·   {n_in:,} in / {n_out:,} out   ·   ms/token",
                 22, MUTED, align="end")]
     for key, x in zip(COLORS, (33, 181, 386, 522, 742, 996, 1154)):
         out += [rect(x, 80, 30, 22, COLORS[key]), text(x+41, 99, LABELS[key], 21)]
@@ -192,8 +192,8 @@ def figure(rows, scene):
         for j, row in enumerate((a0, a1)):
             out.extend(draw_pair(row, start + 95 + 144*j, scale))
     out += [rect(32, 836, W-64, 1.5, RULE, 0),
-            text(32, 872, "各層依工作類型彙總。A0 的綠色依是否與 QKV 重疊分段，紫色斜線為 Host 等待。藍色相疊處為並行 FFN，標題依 A0 / A1 順序列出重疊時間。", 20, MUTED),
-            text(32, 903, f"每個模型取三筆請求的平均，每筆重播 {n_out-1:,} 步。Host attention 依 KV 長度採用 CPU 實測值並校正分組成本。每步總時間為估算，不含 prefill 與補讀。", 20, MUTED),
+            text(32, 872, "各層依工作類型彙總。綠色依是否與 QKV 重疊分段，紫色斜線為 Host 交接等待。兩排藍色相疊處是並行 FFN，標題依 A0 / A1 順序列出重疊時間。", 20, MUTED),
+            text(32, 903, f"以 CPU 和虛擬機分段實測，按路由重播每題 {n_out-1:,} 步，取三題平均。Flash 用模擬指令計時。每步估計不含 prefill 和補讀，兩排共用同一時間軸。", 20, MUTED),
             '</svg>']
     return "\n".join(out) + "\n"
 
