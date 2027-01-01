@@ -4,10 +4,12 @@ from dataclasses import replace
 from pathlib import Path
 import tempfile
 import unittest
+from xml.etree import ElementTree
 
 import a0_a1 as sim
 from aif_timing import PAGE, ceil_div
 import paper_check
+import plot_timing as plot
 from routing import DRAM, HERE, MIB, Request, models, parse_routes, place, q8
 
 
@@ -109,6 +111,44 @@ class BaselineTests(unittest.TestCase):
             for name in self.results:
                 file = name + ".csv"
                 self.assertEqual((Path(d) / file).read_text(), (HERE / "results" / file).read_text(), name)
+
+    def test_decode_figures(self):
+        rows = plot.breakdowns()
+        self.assertEqual(len(rows), 8)
+        summary = {(r["model"], r["scenario"]): r for r in self.results["a0_a1"]}
+        with (HERE / "results/decode_breakdown.csv").open(newline="") as f:
+            self.assertEqual(list(csv.DictReader(f)), [
+                {k: str(round(v, 6) if isinstance(v, float) else v) for k, v in row.items()} for row in rows])
+        for r in rows:
+            base = summary[r["model"], r["scenario"]]
+            arm = r["arm"]
+            self.assertAlmostEqual(r["tpot_ms"], base[arm + "_ms"])
+            self.assertAlmostEqual(r["qkv_ms"] + r["handoff_ms"] + r["attention_ms"],
+                                   base[arm + "_qkv_attention_ms"])
+            self.assertAlmostEqual(r["host_ffn_ms"] + r["flash_ffn_ms"] - r["ffn_overlap_ms"],
+                                   base[arm + "_moe_ms"])
+            intervals = {}
+            for lane, blocks in plot.lanes(r):
+                end = idle = 0
+                for key, ms in blocks:
+                    self.assertGreater(ms, 0)
+                    if key in ("idle", "handoff"):
+                        idle += ms
+                    if key in ("qkv", "wo"):
+                        self.assertEqual(lane, "flash" if arm == "A0" else "host")
+                    if key == "ffn":
+                        intervals[lane] = (end, end + ms)
+                    end += ms
+                self.assertAlmostEqual(end, r["tpot_ms"])
+                self.assertAlmostEqual(idle, r[lane + "_idle_ms"])
+                self.assertAlmostEqual(100 * idle / end, r[lane + "_idle_pct"])
+            h, f = intervals["host"], intervals["flash"]
+            self.assertAlmostEqual(min(h[1], f[1]) - max(h[0], f[0]), base[arm + "_overlap_ms"])
+        for scene in plot.SCENES:
+            svg = plot.figure([r for r in rows if r["scenario"] == scene.name], scene)
+            ElementTree.fromstring(svg)
+            file = HERE / "results" / (plot.PLOTS[scene.name][0] + ".svg")
+            self.assertEqual(file.read_text(encoding="utf-8"), svg)
 
     def test_paper_comparison_unchanged(self):
         check = list(paper_check.table())

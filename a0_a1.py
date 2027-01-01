@@ -171,7 +171,8 @@ def summarize(m, s, rows, group_costs):
     return summary
 
 
-def reports():
+def reports(detail_scenarios=(MAIN,)):
+    """Select which scenarios retain per-request diagnostics in addition to the summary."""
     out = {"a0_a1": [], "requests": [], "memory": [], "layers": []}
     for m in models():
         reqs = list(requests(m))
@@ -207,7 +208,7 @@ def reports():
                     groups, times = (best, options[best]) if p.arm == "A0" else (0, a1)
                     rows.append(replay(m, s, r, p, counts[r.name, p.arm], groups, *times))
             out["a0_a1"].append(summarize(m, s, rows, costs))
-            if s == MAIN:
+            if s in detail_scenarios:
                 out["requests"].extend(rows)
     return out
 

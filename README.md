@@ -9,6 +9,26 @@
 
 每個模型各跑三筆獨立的單一請求，等權平均。路由來自 Q8_0 模型實際生成，**A0、A1 的時間是估算值**。整答另含實測的 CPU prefill 參考時間與模擬的權重搬運。這六筆請求足以檢查排程和容量，不能代表所有使用情境。
 
+## 每個 token 的時間花在哪裡？
+
+[![AiF−− 各部分的每步耗時，Qwen3 從 135.07 降至 105.91 ms，DeepSeek 從 58.86 降至 46.91 ms](results/aif_minus.png)](results/aif_minus.png)
+
+每組的 Host 和 Flash 共用同一條時間軸。圖中把各層同類工作合併，保留實際重播算出的並行時間，區段位置只表示彙總後的分工。**只要看其中一排的總長，就能讀出每步耗時。** 例如 DeepSeek 的 A1，Host 和 Flash 分別花 12.55 和 37.78 ms 執行 FFN，其中 12.16 ms 同時進行，所以這段共花 38.17 ms。
+
+- 藍色在 Host 包括常駐 expert、共享 FFN 和冷 expert 的啟動函數，在 Flash 包括冷 expert 的 Gate、Up 和 Down 命令。命令時間含傳輸。
+- 深灰色合併 Router、加權合併、Dense FFN、詞表等 Host 工作。淺灰色與紫色斜線加總為右側閒置時間。斜線表示 A0 交接時兩端一起等待，計入每步總長一次。
+
+[向量圖 SVG](results/aif_minus.svg) · [PDF](results/aif_minus.pdf) · [分項數據 CSV](results/decode_breakdown.csv)
+
+<details>
+<summary>查看完整 AiF 的對照圖</summary>
+
+[![完整 AiF 的 Host 和 Flash 每步耗時](results/aif_full.png)](results/aif_full.png)
+
+[向量圖 SVG](results/aif_full.svg) · [PDF](results/aif_full.pdf)
+
+</details>
+
 ## 比較的兩種配置
 
 | Decode 工作 | A0 | A1 |
@@ -103,9 +123,12 @@ N = min(每層 expert 總數, floor(可用容量 / (MoE 層數 × 單顆 expert 
 
 ```bash
 python3 a0_a1.py
+python3 plot_timing.py
 python3 paper_check.py
 python3 test_results.py
 ```
+
+[plot_timing.py](plot_timing.py) 會重播相同路由，產生兩張 SVG 和分項 CSV。若也要輸出高解析度 PNG 與 PDF，可在有 PyGObject、PyCairo、librsvg 和思源黑體（Noto Sans CJK TC）的環境執行 `python3 plot_timing.py --export`。兩張圖各自依最長的一排設定刻度，同一張圖內的四組時間條可直接比較。
 
 [a0_a1.py](a0_a1.py) 負責時程與報表，[routing.py](routing.py) 負責容量、驗證與路由重播，[aif_timing.py](aif_timing.py) 負責 Flash 命令。若要從原始模型重新收集路由，請參考 [tools/README.md](tools/README.md)。
 
