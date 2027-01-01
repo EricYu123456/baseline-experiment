@@ -51,11 +51,11 @@ def chip_us(pages, flash, tlc=(37.0, 37.0, 46.0)):
         blocks = ceil_div(rounds, 176)      # a run ends at the block boundary
         sense = rounds * flash.next_us + blocks * (flash.first_us - flash.next_us)
     else:
-        sense = sum(tlc[i % 3] for i in range(rounds)) + rounds * (flash.next_us - 40.0)
+        sense = sum(tlc[i % len(tlc)] for i in range(rounds)) + rounds * (flash.next_us - 40.0)
     return max(sense, pages * PAGE / flash.chip_gbs / 1e3)
 
 
-def command_us(cols, rows, flash, overhead_us):
+def command_us(cols, rows, flash, overhead_us, *, tlc=(37.0, 37.0, 46.0)):
     """One matrix-vector command: send the input vector, read and compute, return the output vector."""
     if rows < 1 or cols < 1:
         return 0.0
@@ -67,7 +67,7 @@ def command_us(cols, rows, flash, overhead_us):
             n = rows // CHIPS + (chip < rows % CHIPS)
             if pages[chip] and n:
                 bus += send
-                results.append((bus + chip_us(pages[chip], flash), 4 * n / CHANNEL_GBS / 1e3))
+                results.append((bus + chip_us(pages[chip], flash, tlc), 4 * n / CHANNEL_GBS / 1e3))
         for ready, drain in sorted(results):
             bus = max(bus, ready) + drain
         last = max(last, bus)

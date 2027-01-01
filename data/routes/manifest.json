@@ -1,0 +1,72 @@
+{
+  "llama_cpp": "927dada6c9143ba4c940b72004d2698fa5e4e930",
+  "input": 1024,
+  "output": 1024,
+  "threads": 12,
+  "models": {
+    "qwen3": {
+      "gguf_sha256": "e94f6d77ac50d82a849d9a1b4eced5a4a0ba91b4537c58630971340308bb1d33",
+      "requests": {
+        "inventory": {
+          "sha256": "18779718dca81da72eab43762af1de355fd11097a9b8fb0aba799a3e6d8aafc6",
+          "suppressed_eog": 0,
+          "warm_prefill_us": [
+            9069585,
+            9109029,
+            9073863
+          ]
+        },
+        "systems": {
+          "sha256": "4104fa5fb55c92dce9c6b4ac5ed90030ea2e5edde463d33e58bb082c0bebd0f6",
+          "suppressed_eog": 0,
+          "warm_prefill_us": [
+            9092917,
+            9122789,
+            9121966
+          ]
+        },
+        "nature": {
+          "sha256": "29b976a6e236bcdbc92bcef1e0492429395c8b423b2c3399afcaaee4abf58c30",
+          "suppressed_eog": 0,
+          "warm_prefill_us": [
+            9072882,
+            9067810,
+            9099873
+          ]
+        }
+      }
+    },
+    "deepseek": {
+      "gguf_sha256": "09d9abe9170d14386b0a54fe3969035f6a770956cfefa7d2fbaa12e0900a2ba4",
+      "requests": {
+        "inventory": {
+          "sha256": "86b59e54fa47e5a0bd7868d28602e004a61eb5104a48f418671e964f4cd461e0",
+          "suppressed_eog": 13,
+          "warm_prefill_us": [
+            7431924,
+            7459427,
+            7424396
+          ]
+        },
+        "systems": {
+          "sha256": "c5f9409b3921c2cbe5c944ee024c57993490c426de8cd5c30076950e4289ec78",
+          "suppressed_eog": 0,
+          "warm_prefill_us": [
+            7436058,
+            7522811,
+            7372795
+          ]
+        },
+        "nature": {
+          "sha256": "c5ceae3f9e81f6e7712935c2a93954b95e325c7fb647ab83f186419cf28d31a9",
+          "suppressed_eog": 0,
+          "warm_prefill_us": [
+            7423470,
+            7428601,
+            7411501
+          ]
+        }
+      }
+    }
+  }
+}
